@@ -1,0 +1,21 @@
+### OS ###
+.DS_Store
+
+### IDE ###
+.idea/
+*.iml
+.vscode/
+
+### Environment ###
+.env
+
+### Node ###
+node_modules/
+dist/
+coverage/
+
+### Java / Maven ###
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
