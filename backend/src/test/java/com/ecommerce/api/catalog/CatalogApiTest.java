@@ -2,6 +2,7 @@ package com.ecommerce.api.catalog;
 
 import com.ecommerce.api.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -199,6 +200,7 @@ class CatalogApiTest {
 
         MvcResult result = mockMvc.perform(post(CONTEXT_PATH + "/products")
                         .contextPath(CONTEXT_PATH)
+                        .cookie(adminCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -230,6 +232,7 @@ class CatalogApiTest {
 
         mockMvc.perform(post(CONTEXT_PATH + "/products")
                         .contextPath(CONTEXT_PATH)
+                        .cookie(adminCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())
@@ -246,6 +249,7 @@ class CatalogApiTest {
     void createRejectsMalformedBodyAndUnknownCategory() throws Exception {
         mockMvc.perform(post(CONTEXT_PATH + "/products")
                         .contextPath(CONTEXT_PATH)
+                        .cookie(adminCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{not json"))
                 .andExpect(status().isBadRequest())
@@ -255,6 +259,7 @@ class CatalogApiTest {
         String body = productJson("Unknown Category Product", "Description", "10.00", 1, null, 999999L);
         mockMvc.perform(post(CONTEXT_PATH + "/products")
                         .contextPath(CONTEXT_PATH)
+                        .cookie(adminCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isNotFound())
@@ -271,6 +276,7 @@ class CatalogApiTest {
 
         mockMvc.perform(put(CONTEXT_PATH + "/products/" + id)
                         .contextPath(CONTEXT_PATH)
+                        .cookie(adminCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
@@ -288,6 +294,7 @@ class CatalogApiTest {
 
         mockMvc.perform(put(CONTEXT_PATH + "/products/999999")
                         .contextPath(CONTEXT_PATH)
+                        .cookie(adminCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isNotFound())
@@ -299,7 +306,7 @@ class CatalogApiTest {
     void deletesProductLogically() throws Exception {
         long id = findProductIdByName("Yoga Mat");
 
-        mockMvc.perform(delete(CONTEXT_PATH + "/products/" + id).contextPath(CONTEXT_PATH))
+        mockMvc.perform(delete(CONTEXT_PATH + "/products/" + id).contextPath(CONTEXT_PATH).cookie(adminCookie()))
                 .andExpect(status().isNoContent());
 
         assertProblem("/products/" + id, 404, "PRODUCT_NOT_FOUND");
@@ -308,7 +315,7 @@ class CatalogApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
 
-        mockMvc.perform(delete(CONTEXT_PATH + "/products/" + id).contextPath(CONTEXT_PATH))
+        mockMvc.perform(delete(CONTEXT_PATH + "/products/" + id).contextPath(CONTEXT_PATH).cookie(adminCookie()))
                 .andExpect(status().isNoContent());
     }
 
@@ -323,6 +330,21 @@ class CatalogApiTest {
 
     private MockHttpServletRequestBuilder apiGet(String path) {
         return get(CONTEXT_PATH + path).contextPath(CONTEXT_PATH);
+    }
+
+    private Cookie adminCookie() throws Exception {
+        String credentials = """
+                {"email":"admin@ecommerce.local","password":"Admin123!"}
+                """;
+        MvcResult result = mockMvc.perform(post(CONTEXT_PATH + "/auth/login")
+                        .contextPath(CONTEXT_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials))
+                .andExpect(status().isOk())
+                .andReturn();
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        String token = setCookie.substring("access_token=".length(), setCookie.indexOf(';'));
+        return new Cookie("access_token", token);
     }
 
     private void assertProblem(String path, int expectedStatus, String expectedCode) throws Exception {
