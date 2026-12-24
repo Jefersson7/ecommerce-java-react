@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link as RouterLink, Outlet } from 'react-router-dom'
+import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   AppBar,
   Box,
+  Button,
   Container,
   Drawer,
   IconButton,
@@ -14,9 +15,24 @@ import {
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
 import HeaderSearch from './HeaderSearch'
+import { logout } from '../features/auth/authSlice'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
 
 export default function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const dispatch = useAppDispatch()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const user = useAppSelector((state) => state.auth.user)
+  const status = useAppSelector((state) => state.auth.status)
+  const from = `${location.pathname}${location.search}`
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/register'
+
+  const handleLogout = async () => {
+    await dispatch(logout())
+    navigate('/')
+  }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -47,17 +63,51 @@ export default function AppLayout() {
           >
             E-Commerce
           </Typography>
-          <Box
-            sx={{
-              flexGrow: 1,
-              order: { xs: 3, sm: 1 },
-              width: { xs: '100%', sm: 'auto' },
-              minWidth: 0,
-              display: 'flex',
-              justifyContent: 'center',
-            }}
-          >
-            <HeaderSearch />
+          {!isAuthPage && (
+            <Box
+              sx={{
+                flexGrow: 1,
+                order: { xs: 3, sm: 0 },
+                width: { xs: '100%', sm: 'auto' },
+                minWidth: 0,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <HeaderSearch />
+            </Box>
+          )}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 'auto' }}>
+            {status === 'authenticated' && user ? (
+              <>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    display: { xs: 'none', sm: 'block' },
+                    color: 'inherit',
+                    maxWidth: 180,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {user.name}
+                </Typography>
+                <Button color="inherit" size="small" onClick={handleLogout}>
+                  Logout
+                </Button>
+              </>
+            ) : status === 'guest' && !isAuthPage ? (
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to="/login"
+                state={{ from }}
+              >
+                Sign in
+              </Button>
+            ) : null}
           </Box>
         </Toolbar>
       </AppBar>
@@ -68,6 +118,21 @@ export default function AppLayout() {
             <ListItemButton component={RouterLink} to="/">
               <ListItemText primary="Catalog" />
             </ListItemButton>
+            {status === 'guest' && (
+              <>
+                <ListItemButton component={RouterLink} to="/login" state={{ from }}>
+                  <ListItemText primary="Login" />
+                </ListItemButton>
+                <ListItemButton component={RouterLink} to="/register" state={{ from }}>
+                  <ListItemText primary="Register" />
+                </ListItemButton>
+              </>
+            )}
+            {status === 'authenticated' && (
+              <ListItemButton onClick={handleLogout}>
+                <ListItemText primary="Logout" />
+              </ListItemButton>
+            )}
           </List>
         </Box>
       </Drawer>

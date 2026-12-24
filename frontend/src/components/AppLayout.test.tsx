@@ -1,0 +1,68 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+import * as authApi from '../api/auth'
+import * as catalogApi from '../api/catalog'
+import { electronics, headphones, makePage } from '../test/fixtures'
+import { renderApp } from '../test/utils'
+
+vi.mock('../api/auth', () => ({
+  loginUser: vi.fn(),
+  registerUser: vi.fn(),
+  fetchCurrentUser: vi.fn(),
+  logoutUser: vi.fn(),
+}))
+
+vi.mock('../api/catalog', () => ({
+  fetchCategories: vi.fn(),
+  fetchProducts: vi.fn(),
+  fetchProduct: vi.fn(),
+}))
+
+const admin = {
+  id: 2,
+  name: 'Administrator',
+  email: 'admin@ecommerce.local',
+  role: 'ADMIN' as const,
+}
+
+describe('AppLayout authentication navigation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.history.pushState({}, '', '/')
+    vi.mocked(catalogApi.fetchCategories).mockResolvedValue([electronics])
+    vi.mocked(catalogApi.fetchProducts).mockResolvedValue(makePage([headphones]))
+  })
+
+  it('shows login and register options to guests', async () => {
+    renderApp(<App />, { auth: { user: null, status: 'guest' } })
+    await screen.findByText('Wireless Headphones')
+
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(await screen.findByRole('link', { name: 'Login' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
+  })
+
+  it('hides the catalog search and sign in link on auth pages', () => {
+    window.history.pushState({}, '', '/login')
+    renderApp(<App />, { auth: { user: null, status: 'guest' } })
+
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  it('shows the user and logs out from the header', async () => {
+    vi.mocked(authApi.logoutUser).mockResolvedValue(undefined)
+    renderApp(<App />, { auth: { user: admin, status: 'authenticated' } })
+    await screen.findByText('Wireless Headphones')
+
+    expect(screen.getByText('Administrator')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+
+    await waitFor(() => expect(authApi.logoutUser).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByText('Administrator')).not.toBeInTheDocument()
+  })
+})

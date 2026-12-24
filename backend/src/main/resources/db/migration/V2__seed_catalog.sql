@@ -1,3 +1,14 @@
+INSERT INTO users (user_type, name, email, password_hash, active, created_at, updated_at) VALUES
+    (
+        'ADMIN',
+        'Administrator',
+        'admin@ecommerce.local',
+        '$2a$10$51lUH2bYGlrBk.u6f8X8w.JvaN2WVTtRj7fZmfZ24v6gDbcpFarOC',
+        TRUE,
+        NOW(),
+        NOW()
+    );
+
 INSERT INTO categories (name, slug, created_at, updated_at) VALUES
     ('Electronics', 'electronics', NOW(), NOW()),
     ('Fashion', 'fashion', NOW(), NOW()),

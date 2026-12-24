@@ -2,13 +2,13 @@
 
 Full-stack e-commerce application with a REST API built on Spring Boot (Java 21) and PostgreSQL, and a React + TypeScript single-page application.
 
-> Current status: the product catalog is live — browse products, filter by name, category and price, sort, paginate and open product details. Accounts, shopping cart, orders and the admin backoffice are added in subsequent milestones; this README is updated alongside them.
+> Current status: the product catalog and user accounts are live — browse and filter products, register, log in with an `HttpOnly` session cookie and manage product writes as an admin. Shopping cart, orders and the admin backoffice are added in subsequent milestones; this README is updated alongside them.
 
 ## Tech stack
 
 | Layer | Technologies |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2.1, Spring Web MVC, Spring Data JPA (Hibernate), Spring Security, Bean Validation, Flyway, springdoc-openapi 3.3.1, Maven |
+| Backend | Java 21, Spring Boot 4.2.1, Spring Web MVC, Spring Data JPA (Hibernate), Spring Security, JJWT 0.13, Bean Validation, Flyway, springdoc-openapi 3.3.1, Maven |
 | Database | PostgreSQL 17 (Docker) |
 | Frontend | React 19, TypeScript, Vite 8, MUI 9, React Router, Redux Toolkit, axios, Vitest + React Testing Library |
 | Testing | JUnit 5, Mockito, MockMvc, Testcontainers (PostgreSQL) |
@@ -61,12 +61,24 @@ Flyway applies the schema and seed migrations on startup. The application reads 
 | `DB_USER` | `ecommerce` | Database user |
 | `DB_PASSWORD` | `ecommerce` | Database password |
 | `SERVER_PORT` | `8080` | HTTP port |
+| `JWT_SECRET` | dev-only value in `application.yml` | HMAC secret for signing access tokens (at least 32 bytes); override in production |
+| `JWT_TTL` | `2h` | Access token and session cookie lifetime |
+| `COOKIE_SECURE` | `false` | Marks the session cookie `Secure` (enable behind HTTPS) |
+| `APP_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:8080` | Comma-separated origins allowed on unsafe methods |
 
 Once started:
 
 - Health check: <http://localhost:8080/api/health>
 - Swagger UI: <http://localhost:8080/api/swagger-ui/index.html>
 - OpenAPI JSON: <http://localhost:8080/api/v3/api-docs>
+
+### Demo account
+
+| Role | Email | Password |
+|---|---|---|
+| `ADMIN` | `admin@ecommerce.local` | `Admin123!` |
+
+Customer accounts are created from the Register page.
 
 ### 3. Frontend
 
@@ -89,14 +101,18 @@ All endpoints live under the `/api` prefix.
 | Method | Path | Access | Description |
 |---|---|---|---|
 | GET | `/api/health` | Public | Service and database availability (`200` up, `503` database unavailable) |
+| POST | `/api/auth/register` | Public | Create a customer account (`201`); duplicate email returns `409` |
+| POST | `/api/auth/login` | Public | Validate credentials, set the session cookie and return the user; invalid credentials return `401` |
+| GET | `/api/auth/me` | Authenticated | Return the user for the current session cookie |
+| POST | `/api/auth/logout` | Public | Revoke the current token and clear the session cookie (`204`) |
 | GET | `/api/categories` | Public | List all categories sorted by name |
 | GET | `/api/products` | Public | Search active products with filters, sorting and pagination |
 | GET | `/api/products/{id}` | Public | Product detail; inactive or unknown products return `404` |
-| POST | `/api/products` | Open* | Create a product (`201` + `Location` header) |
-| PUT | `/api/products/{id}` | Open* | Update a product |
-| DELETE | `/api/products/{id}` | Open* | Deactivate a product (soft delete, `204`) |
+| POST | `/api/products` | `ADMIN` | Create a product (`201` + `Location` header) |
+| PUT | `/api/products/{id}` | `ADMIN` | Update a product |
+| DELETE | `/api/products/{id}` | `ADMIN` | Deactivate a product (soft delete, `204`) |
 
-\* Product write endpoints are scaffolded in this milestone and will be restricted to the `ADMIN` role once JWT authentication lands.
+Authentication uses a JWT stored in an `HttpOnly; SameSite=Strict; Path=/api` cookie named `access_token`, set by `POST /api/auth/login` and cleared by `POST /api/auth/logout`. Requests to protected endpoints authenticate automatically through the cookie (in Swagger UI, call `POST /api/auth/login` first and subsequent requests include it). Anonymous requests to protected endpoints receive `401 UNAUTHENTICATED`; an authenticated user without the required role receives `403 FORBIDDEN`.
 
 Query parameters for `GET /api/products`:
 
@@ -116,8 +132,8 @@ Errors use the RFC 9457 Problem Details format (`application/problem+json`) with
 
 PostgreSQL runs in Docker (`postgres:17-alpine`). Schema changes are managed exclusively with Flyway migrations located in `backend/src/main/resources/db/migration`; Hibernate runs with `ddl-auto=validate` so entities and migrations cannot drift apart.
 
-- `V1__create_catalog_schema.sql`: `categories` and `products` tables, constraints and indexes.
-- `V2__seed_catalog.sql`: 4 categories and 16 products with image URLs.
+- `V1__create_catalog_schema.sql`: `users`, `revoked_tokens`, `categories` and `products` tables, constraints and indexes.
+- `V2__seed_catalog.sql`: admin account, 4 categories and 16 products with image URLs.
 
 ## Testing
 
@@ -147,6 +163,13 @@ npm run lint
 - **Stable pagination contract.** Responses wrap pages in a dedicated `PageResponse` instead of exposing Spring Data's `Page` serialization; sorting is restricted to a whitelist of fields and directions.
 - **Soft deletes for products.** `DELETE /api/products/{id}` marks the product as inactive; the public catalog hides inactive products and their detail endpoint returns `404`.
 - **Consistent error responses.** A global exception handler maps every error to RFC 9457 `ProblemDetail` with a stable `code` and field-level `errors` for validation failures.
+- **Stateless JWT in an `HttpOnly` cookie.** `POST /api/auth/login` returns the user and sets a signed JWT (HS256, 2 h) in an `HttpOnly; SameSite=Strict; Path=/api` cookie instead of returning it in the body: JavaScript cannot read it (mitigates token theft via XSS) and same-origin requests send it automatically. `Secure` is configurable for local HTTP development.
+- **CSRF defense in depth.** Because authentication rides on a cookie, state-changing requests (`POST/PUT/PATCH/DELETE`) are rejected with `403 INVALID_ORIGIN` when the `Origin` header is present and not in the allow-list, on top of `SameSite=Strict`.
+- **JWT revocation on logout.** Every token carries a unique `jti`; `POST /api/auth/logout` records it in the `revoked_tokens` table (`jti`, `expires_at`) before clearing the cookie, and the JWT filter rejects revoked ids. Keeping the list in PostgreSQL means revocation survives restarts and works across instances; expired rows are pruned whenever a new revocation is written.
+- **No refresh token (trade-off).** A single 2 h access token keeps the auth flow small; when it expires the user signs in again. Logout revokes the current token, but there is no token rotation or session listing. Future work: short-lived access token in memory plus a rotating refresh token hashed in the database and stored in a `Path=/api/auth` cookie, revoked on logout.
+- **Password handling and generic errors.** Passwords are stored as BCrypt hashes; failed logins always return `401 Invalid email or password` regardless of whether the email exists or the account is inactive; duplicate registration returns `409 EMAIL_ALREADY_EXISTS`.
+- **Entity inheritance for roles.** `User` is an abstract `SINGLE_TABLE` entity with a `user_type` discriminator mapped to `Customer` and `Admin`; registration always creates a `Customer`, and the user's role drives Spring Security authorities (`ROLE_CUSTOMER`, `ROLE_ADMIN`).
+- **Authorization in two layers.** `SecurityFilterChain` rules protect read vs. write product endpoints (`/admin/**` reserved for the future backoffice) and `@PreAuthorize("hasRole('ADMIN')")` guards product writes as defense in depth; security entry points and access-denied handlers emit the same `ProblemDetail` shape as MVC errors.
 - **Catalog state in Redux Toolkit.** The `catalog` slice tracks items, pagination metadata, loading and error state, and discards stale responses from superseded requests using the thunk request id.
 - **Redux Toolkit over Context API.** Shared state (catalog now; auth, cart and orders next) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
 - **Filters live in the URL.** Name, categories, price range, sort, page and page size (8, 12, 24 or 48 items) are stored as query parameters, so filtered views are shareable and survive reloads and back/forward navigation. Search sits in the app bar, category checkboxes (none selected means all categories) and a dual-thumb price range slider (with the selected range shown above it) live in a left sidebar that scrolls with the page, and sorting and page size are selectors in the results toolbar. The header search input is debounced, and the price range is applied when the slider interaction ends.
@@ -159,10 +182,13 @@ npm run lint
 - **Lazy category loading and N+1 queries.** With `open-in-view=false`, DTO mapping must happen inside the transactional service, and the specification query uses an entity graph so each product's category is fetched in the same query.
 - **Keeping the URL and controlled inputs in sync.** With the URL as the source of truth, the debounced header search can overwrite what the user is typing when the URL changes; the input tracks its committed value and only navigates when the trimmed value diverges, while stale API responses are ignored by request id.
 - **Sourcing product images.** Pexels pages block automated browsing, so candidate photos were sourced from search results and every direct CDN URL was verified (HTTP 200 and visual check) before being added to the seed.
+- **Consistent errors from outside Spring MVC.** The authentication entry point, access-denied handler and `Origin` filter run before controllers, so they serialize `ProblemDetail` themselves using Boot 4's Jackson 3 `ObjectMapper`.
+- **Cookies and origins through the Vite proxy.** Browser requests use the Vite origin (`http://localhost:5173`) while the cookie is scoped to `/api`; the allow-list includes both the frontend and API origins so the same flow works via the dev proxy, directly against Swagger UI and later behind nginx.
+- **Revoking a stateless token.** A signed JWT cannot be deleted server-side, so logout persists its `jti` in `revoked_tokens`; the filter checks that table on authenticated requests and expired rows are pruned opportunistically, keeping the happy path stateless while making revocation durable across restarts.
+- **Testing real login flows.** MockMvc integration tests register and log in real users, reuse the `Set-Cookie` JWT as a cookie on subsequent requests and assert 401/403/201 paths for anonymous, customer and admin sessions; the seeded admin hash is generated with the same `BCryptPasswordEncoder` used at runtime.
 
 ## Roadmap
 
-- Accounts and JWT authentication (HttpOnly cookie), role-based authorization
 - Shopping cart
 - Orders and order history
 - Admin backoffice (products, orders, users)
