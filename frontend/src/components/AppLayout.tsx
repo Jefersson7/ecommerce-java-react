@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
+import HeaderSearch from './HeaderSearch'
 
 export default function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -20,13 +21,20 @@ export default function AppLayout() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <AppBar position="static">
-        <Toolbar>
+        <Toolbar
+          sx={{
+            flexWrap: 'wrap',
+            rowGap: 1.5,
+            columnGap: 2,
+            py: { xs: 1.5, sm: 0 },
+          }}
+        >
           <IconButton
             size="large"
             edge="start"
             color="inherit"
             aria-label="Open navigation menu"
-            sx={{ mr: 2 }}
+            sx={{ ml: -1 }}
             onClick={() => setDrawerOpen(true)}
           >
             <MenuIcon />
@@ -35,10 +43,22 @@ export default function AppLayout() {
             variant="h6"
             component={RouterLink}
             to="/"
-            sx={{ color: 'inherit', textDecoration: 'none' }}
+            sx={{ color: 'inherit', textDecoration: 'none', whiteSpace: 'nowrap' }}
           >
             E-Commerce
           </Typography>
+          <Box
+            sx={{
+              flexGrow: 1,
+              order: { xs: 3, sm: 1 },
+              width: { xs: '100%', sm: 'auto' },
+              minWidth: 0,
+              display: 'flex',
+              justifyContent: 'center',
+            }}
+          >
+            <HeaderSearch />
+          </Box>
         </Toolbar>
       </AppBar>
 
@@ -46,7 +66,7 @@ export default function AppLayout() {
         <Box sx={{ width: 240 }} role="presentation" onClick={() => setDrawerOpen(false)}>
           <List>
             <ListItemButton component={RouterLink} to="/">
-              <ListItemText primary="Home" />
+              <ListItemText primary="Catalog" />
             </ListItemButton>
           </List>
         </Box>
