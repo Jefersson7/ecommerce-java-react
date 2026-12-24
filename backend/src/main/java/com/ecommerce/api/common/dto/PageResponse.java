@@ -1,4 +1,4 @@
-package com.ecommerce.api.catalog.dto;
+package com.ecommerce.api.common.dto;
 
 import org.springframework.data.domain.Page;
 

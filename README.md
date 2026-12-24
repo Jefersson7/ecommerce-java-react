@@ -2,7 +2,7 @@
 
 Full-stack e-commerce application with a REST API built on Spring Boot (Java 21) and PostgreSQL, and a React + TypeScript single-page application.
 
-> Current status: the product catalog, user accounts and shopping cart are live — browse and filter products, register, log in with an `HttpOnly` session cookie, manage product writes as an admin and keep a persistent cart. Orders and the admin backoffice are added in subsequent milestones; this README is updated alongside them.
+> Current status: the product catalog, user accounts, shopping cart and orders are live — browse and filter products, register, log in with an `HttpOnly` session cookie, manage product writes as an admin, keep a persistent cart, place orders with server-side stock reservation and confirm or cancel them from your order history. The admin backoffice is added in the next milestone; this README is updated alongside it.
 
 ## Tech stack
 
@@ -111,8 +111,15 @@ All endpoints live under the `/api` prefix.
 | POST | `/api/products` | `ADMIN` | Create a product (`201` + `Location` header) |
 | PUT | `/api/products/{id}` | `ADMIN` | Update a product |
 | DELETE | `/api/products/{id}` | `ADMIN` | Deactivate a product (soft delete, `204`) |
+| POST | `/api/orders` | Authenticated | Create a `PENDING` order (`201` + `Location`), reserving stock and snapshotting prices |
+| GET | `/api/orders` | Authenticated | List the authenticated user's orders, newest first (`page`, `size`) |
+| GET | `/api/orders/{id}` | Authenticated | Detail of one of the user's orders; foreign or unknown orders return `404` |
+| POST | `/api/orders/{id}/confirm` | Authenticated | Move a `PENDING` order to `CONFIRMED`; any other state returns `409 INVALID_ORDER_STATUS` |
+| POST | `/api/orders/{id}/cancel` | Authenticated | Move a `PENDING` order to `CANCELLED` and release its reserved stock |
 
 Authentication uses a JWT stored in an `HttpOnly; SameSite=Strict; Path=/api` cookie named `access_token`, set by `POST /api/auth/login` and cleared by `POST /api/auth/logout`. Requests to protected endpoints authenticate automatically through the cookie (in Swagger UI, call `POST /api/auth/login` first and subsequent requests include it). Anonymous requests to protected endpoints receive `401 UNAUTHENTICATED`; an authenticated user without the required role receives `403 FORBIDDEN`.
+
+`POST /api/orders` takes `{ "items": [{ "productId": 1, "quantity": 2 }] }`. Orders start as `PENDING` (stock reserved, prices snapshotted); the owner can confirm them (`CONFIRMED`, terminal) or cancel them (`CANCELLED`, stock restored). Product prices and stock are always resolved server-side.
 
 Query parameters for `GET /api/products`:
 
@@ -132,7 +139,7 @@ Errors use the RFC 9457 Problem Details format (`application/problem+json`) with
 
 PostgreSQL runs in Docker (`postgres:17-alpine`). Schema changes are managed exclusively with Flyway migrations located in `backend/src/main/resources/db/migration`; Hibernate runs with `ddl-auto=validate` so entities and migrations cannot drift apart.
 
-- `V1__create_catalog_schema.sql`: `users`, `revoked_tokens`, `categories` and `products` tables, constraints and indexes.
+- `V1__create_catalog_schema.sql`: `users`, `revoked_tokens`, `categories`, `products`, `orders` and `order_items` tables, constraints and indexes.
 - `V2__seed_catalog.sql`: admin account, 4 categories and 16 products with image URLs.
 
 ## Testing
@@ -173,6 +180,8 @@ npm run lint
 - **Catalog state in Redux Toolkit.** The `catalog` slice tracks items, pagination metadata, loading and error state, and discards stale responses from superseded requests using the thunk request id.
 - **Redux Toolkit over Context API.** Shared state (catalog, auth and cart) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
 - **Cart in Redux Toolkit persisted to `localStorage`.** The `cart` slice stores a product snapshot (`productId`, `name`, `price`, `imageUrl`, `stock`, `quantity`); it is hydrated when the store is created from a versioned key (`ecommerce.cart.v1`) and saved whenever items change. Quantities are clamped to available stock, out-of-stock products cannot be added, logout clears the cart and login keeps the guest cart. Prices and stock in the cart are a snapshot; order creation validates them and computes totals server-side.
+- **Server-side pricing and stock reservation.** `POST /api/orders` only accepts product ids and quantities: the backend loads the products with pessimistic write locks (sorted by id to avoid deadlocks), validates existence, active flag and stock, calculates totals with `BigDecimal`, snapshots name, unit price and image per line, decrements stock and saves the order in a single transaction. Any failing line rolls the whole order back with no side effects. `CONFIRMED` is terminal (no shipping tracking or refunds in scope) and `CANCELLED` is only reachable from `PENDING`, releasing the reserved stock in the same transaction. Trade-off: an abandoned `PENDING` order keeps its stock reserved until the user cancels it; the current mitigation is the **Cancel order** action in the order detail, and a scheduled expiry job could auto-cancel stale pending orders in the future.
+- **Order endpoints stay free of N+1 queries.** Order history uses a paginated order query, its count query and one grouped query for the item counts (three queries regardless of the number of orders). Order detail loads the order and its items with an entity graph and maps only snapshot columns, never touching the product relation. Creating, confirming and cancelling each load their orders/products in one locked query. A Hibernate Statistics integration test asserts these constant query counts.
 - **Filters live in the URL.** Name, categories, price range, sort, page and page size (8, 12, 24 or 48 items) are stored as query parameters, so filtered views are shareable and survive reloads and back/forward navigation. Search sits in the app bar, category checkboxes (none selected means all categories) and a dual-thumb price range slider (with the selected range shown above it) live in a left sidebar that scrolls with the page, and sorting and page size are selectors in the results toolbar. The header search input is debounced, and the price range is applied when the slider interaction ends.
 - **Remote product photos.** `products.image_url` stores absolute Pexels CDN URLs and the API returns them as-is; the frontend renders them with a neutral placeholder when the URL is missing or the image fails to load. Product photos are hotlinked from Pexels under its free license.
 
@@ -187,10 +196,10 @@ npm run lint
 - **Cookies and origins through the Vite proxy.** Browser requests use the Vite origin (`http://localhost:5173`) while the cookie is scoped to `/api`; the allow-list includes both the frontend and API origins so the same flow works via the dev proxy, directly against Swagger UI and later behind nginx.
 - **Revoking a stateless token.** A signed JWT cannot be deleted server-side, so logout persists its `jti` in `revoked_tokens`; the filter checks that table on authenticated requests and expired rows are pruned opportunistically, keeping the happy path stateless while making revocation durable across restarts.
 - **Persisting the cart safely.** `localStorage` content is parsed defensively (malformed entries and out-of-range quantities are discarded) and storage failures are swallowed, while the reducer stays pure because hydration happens before the store is created and saving is wired through a store subscription.
+- **Deterministic query-count assertions.** In transactional integration tests Hibernate Statistics also counted pending auto-flushes, so the order query-count test flushes the persistence context before clearing the statistics; this keeps the N+1 regression check stable and meaningful.
 - **Testing real login flows.** MockMvc integration tests register and log in real users, reuse the `Set-Cookie` JWT as a cookie on subsequent requests and assert 401/403/201 paths for anonymous, customer and admin sessions; the seeded admin hash is generated with the same `BCryptPasswordEncoder` used at runtime.
 
 ## Roadmap
 
-- Orders and order history
 - Admin backoffice (products, orders, users)
 - Docker packaging for the full stack

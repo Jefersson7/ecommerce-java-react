@@ -1,6 +1,6 @@
 package com.ecommerce.api.catalog;
 
-import com.ecommerce.api.catalog.dto.PageResponse;
+import com.ecommerce.api.common.dto.PageResponse;
 import com.ecommerce.api.catalog.dto.ProductRequest;
 import com.ecommerce.api.catalog.dto.ProductResponse;
 import com.ecommerce.api.catalog.dto.ProductSummaryResponse;
