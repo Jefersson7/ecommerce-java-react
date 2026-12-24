@@ -42,6 +42,7 @@ describe('AppLayout authentication navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
     expect(await screen.findByRole('link', { name: 'Login' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
   })
 
   it('hides the catalog search, cart and sign in link on auth pages', () => {
@@ -86,6 +87,11 @@ describe('AppLayout authentication navigation', () => {
     await screen.findByText('Wireless Headphones')
 
     expect(screen.getByText('Administrator')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute(
+      'href',
+      '/orders',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
 
     await waitFor(() => expect(authApi.logoutUser).toHaveBeenCalledTimes(1))

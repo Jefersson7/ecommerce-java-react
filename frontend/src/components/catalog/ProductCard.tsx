@@ -72,7 +72,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       </Box>
       <Box sx={{ px: 2, pb: 2 }}>
         <Button
-          variant="outlined"
+          variant="contained"
           fullWidth
           startIcon={<AddShoppingCartIcon />}
           disabled={product.stock === 0}

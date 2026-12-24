@@ -3,6 +3,15 @@ const currencyFormatter = new Intl.NumberFormat('en-US', {
   currency: 'USD',
 })
 
+const dateTimeFormatter = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
+
 export function formatPrice(value: number): string {
   return currencyFormatter.format(value)
+}
+
+export function formatDateTime(value: string): string {
+  return dateTimeFormatter.format(new Date(value))
 }

@@ -132,6 +132,11 @@ export default function AppLayout() {
             <ListItemButton component={RouterLink} to="/cart">
               <ListItemText primary={cartCount > 0 ? `Cart (${cartCount})` : 'Cart'} />
             </ListItemButton>
+            {status === 'authenticated' && (
+              <ListItemButton component={RouterLink} to="/orders">
+                <ListItemText primary="My orders" />
+              </ListItemButton>
+            )}
             {status === 'guest' && (
               <>
                 <ListItemButton component={RouterLink} to="/login" state={{ from }}>

@@ -1,12 +1,26 @@
-import { Link as RouterLink } from 'react-router-dom'
-import { Box, Button, Divider, IconButton, Paper, Stack, Typography } from '@mui/material'
+import { useState } from 'react'
+import { Link as RouterLink, useNavigate } from 'react-router-dom'
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Divider,
+  IconButton,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import RemoveIcon from '@mui/icons-material/Remove'
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined'
+import { getErrorMessage } from '../api/errors'
+import { createOrder } from '../api/orders'
 import ProductImage from '../components/catalog/ProductImage'
 import {
+  clearCart,
   lineSubtotal,
   removeItem,
   selectCartCount,
@@ -19,9 +33,33 @@ import { formatPrice } from '../utils/format'
 
 export default function CartPage() {
   const dispatch = useAppDispatch()
+  const navigate = useNavigate()
   const items = useAppSelector(selectCartItems)
   const count = useAppSelector(selectCartCount)
   const subtotal = useAppSelector(selectCartSubtotal)
+  const authStatus = useAppSelector((state) => state.auth.status)
+  const isAuthenticated = authStatus === 'authenticated'
+  const [placing, setPlacing] = useState(false)
+  const [checkoutError, setCheckoutError] = useState<string | null>(null)
+
+  const handlePlaceOrder = async () => {
+    if (!isAuthenticated) {
+      return
+    }
+    setPlacing(true)
+    setCheckoutError(null)
+    try {
+      const order = await createOrder(
+        items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+      )
+      dispatch(clearCart())
+      navigate(`/orders/${order.id}`, { replace: true, state: { placed: true } })
+    } catch (error) {
+      setCheckoutError(getErrorMessage(error, 'Unable to place the order. Please try again.'))
+    } finally {
+      setPlacing(false)
+    }
+  }
 
   if (items.length === 0) {
     return (
@@ -182,7 +220,34 @@ export default function CartPage() {
                 {formatPrice(subtotal)}
               </Typography>
             </Box>
-            <Button component={RouterLink} to="/" variant="outlined" fullWidth>
+            {checkoutError && <Alert severity="error">{checkoutError}</Alert>}
+            {isAuthenticated ? (
+              <Button
+                variant="contained"
+                size="large"
+                fullWidth
+                onClick={handlePlaceOrder}
+                disabled={placing}
+              >
+                {placing ? (
+                  <CircularProgress size={22} color="inherit" aria-label="Placing order" />
+                ) : (
+                  'Place order'
+                )}
+              </Button>
+            ) : (
+              <Button
+                component={RouterLink}
+                to="/login"
+                state={{ from: '/cart' }}
+                variant="contained"
+                size="large"
+                fullWidth
+              >
+                Sign in to checkout
+              </Button>
+            )}
+            <Button component={RouterLink} to="/" variant="contained" fullWidth>
               Continue shopping
             </Button>
           </Stack>
