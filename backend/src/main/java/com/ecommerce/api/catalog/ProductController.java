@@ -1,0 +1,96 @@
+package com.ecommerce.api.catalog;
+
+import com.ecommerce.api.catalog.dto.PageResponse;
+import com.ecommerce.api.catalog.dto.ProductRequest;
+import com.ecommerce.api.catalog.dto.ProductResponse;
+import com.ecommerce.api.catalog.dto.ProductSummaryResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import java.math.BigDecimal;
+import java.net.URI;
+import java.util.List;
+
+@Tag(name = "Products", description = "Product catalog search and management")
+@RestController
+@RequestMapping("/products")
+public class ProductController {
+
+    private final ProductService productService;
+
+    public ProductController(ProductService productService) {
+        this.productService = productService;
+    }
+
+    @Operation(summary = "Search active products by name, category and price range")
+    @GetMapping
+    public PageResponse<ProductSummaryResponse> search(
+            @Parameter(description = "Case-insensitive partial match on the product name")
+            @RequestParam(required = false) String name,
+
+            @Parameter(description = "Category slug; repeat the parameter to filter by multiple categories, e.g. category=electronics&category=sports")
+            @RequestParam(required = false) List<String> category,
+
+            @Parameter(description = "Minimum price (inclusive)")
+            @RequestParam(required = false) BigDecimal minPrice,
+
+            @Parameter(description = "Maximum price (inclusive)")
+            @RequestParam(required = false) BigDecimal maxPrice,
+
+            @Parameter(description = "Zero-based page index")
+            @RequestParam(defaultValue = "0") int page,
+
+            @Parameter(description = "Page size (1-48)")
+            @RequestParam(defaultValue = "12") int size,
+
+            @Parameter(description = "Sort as field,direction. Allowed fields: name, price, createdAt")
+            @RequestParam(defaultValue = "name,asc") String sort
+    ) {
+        return productService.search(name, category, minPrice, maxPrice, page, size, sort);
+    }
+
+    @Operation(summary = "Get an active product by id")
+    @GetMapping("/{id}")
+    public ProductResponse getById(@PathVariable Long id) {
+        return productService.getById(id);
+    }
+
+    @Operation(summary = "Create a product")
+    @PostMapping
+    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductRequest request) {
+        ProductResponse created = productService.create(request);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(created.id())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
+    }
+
+    @Operation(summary = "Update a product")
+    @PutMapping("/{id}")
+    public ProductResponse update(@PathVariable Long id, @Valid @RequestBody ProductRequest request) {
+        return productService.update(id, request);
+    }
+
+    @Operation(summary = "Deactivate a product (soft delete)")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        productService.delete(id);
+    }
+}
