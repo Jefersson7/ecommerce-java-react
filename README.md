@@ -2,7 +2,7 @@
 
 Full-stack e-commerce application with a REST API built on Spring Boot (Java 21) and PostgreSQL, and a React + TypeScript single-page application.
 
-> Current status: the product catalog and user accounts are live — browse and filter products, register, log in with an `HttpOnly` session cookie and manage product writes as an admin. Shopping cart, orders and the admin backoffice are added in subsequent milestones; this README is updated alongside them.
+> Current status: the product catalog, user accounts and shopping cart are live — browse and filter products, register, log in with an `HttpOnly` session cookie, manage product writes as an admin and keep a persistent cart. Orders and the admin backoffice are added in subsequent milestones; this README is updated alongside them.
 
 ## Tech stack
 
@@ -171,7 +171,8 @@ npm run lint
 - **Entity inheritance for roles.** `User` is an abstract `SINGLE_TABLE` entity with a `user_type` discriminator mapped to `Customer` and `Admin`; registration always creates a `Customer`, and the user's role drives Spring Security authorities (`ROLE_CUSTOMER`, `ROLE_ADMIN`).
 - **Authorization in two layers.** `SecurityFilterChain` rules protect read vs. write product endpoints (`/admin/**` reserved for the future backoffice) and `@PreAuthorize("hasRole('ADMIN')")` guards product writes as defense in depth; security entry points and access-denied handlers emit the same `ProblemDetail` shape as MVC errors.
 - **Catalog state in Redux Toolkit.** The `catalog` slice tracks items, pagination metadata, loading and error state, and discards stale responses from superseded requests using the thunk request id.
-- **Redux Toolkit over Context API.** Shared state (catalog now; auth, cart and orders next) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
+- **Redux Toolkit over Context API.** Shared state (catalog, auth and cart) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
+- **Cart in Redux Toolkit persisted to `localStorage`.** The `cart` slice stores a product snapshot (`productId`, `name`, `price`, `imageUrl`, `stock`, `quantity`); it is hydrated when the store is created from a versioned key (`ecommerce.cart.v1`) and saved whenever items change. Quantities are clamped to available stock, out-of-stock products cannot be added, logout clears the cart and login keeps the guest cart. Prices and stock in the cart are a snapshot; order creation validates them and computes totals server-side.
 - **Filters live in the URL.** Name, categories, price range, sort, page and page size (8, 12, 24 or 48 items) are stored as query parameters, so filtered views are shareable and survive reloads and back/forward navigation. Search sits in the app bar, category checkboxes (none selected means all categories) and a dual-thumb price range slider (with the selected range shown above it) live in a left sidebar that scrolls with the page, and sorting and page size are selectors in the results toolbar. The header search input is debounced, and the price range is applied when the slider interaction ends.
 - **Remote product photos.** `products.image_url` stores absolute Pexels CDN URLs and the API returns them as-is; the frontend renders them with a neutral placeholder when the URL is missing or the image fails to load. Product photos are hotlinked from Pexels under its free license.
 
@@ -185,11 +186,11 @@ npm run lint
 - **Consistent errors from outside Spring MVC.** The authentication entry point, access-denied handler and `Origin` filter run before controllers, so they serialize `ProblemDetail` themselves using Boot 4's Jackson 3 `ObjectMapper`.
 - **Cookies and origins through the Vite proxy.** Browser requests use the Vite origin (`http://localhost:5173`) while the cookie is scoped to `/api`; the allow-list includes both the frontend and API origins so the same flow works via the dev proxy, directly against Swagger UI and later behind nginx.
 - **Revoking a stateless token.** A signed JWT cannot be deleted server-side, so logout persists its `jti` in `revoked_tokens`; the filter checks that table on authenticated requests and expired rows are pruned opportunistically, keeping the happy path stateless while making revocation durable across restarts.
+- **Persisting the cart safely.** `localStorage` content is parsed defensively (malformed entries and out-of-range quantities are discarded) and storage failures are swallowed, while the reducer stays pure because hydration happens before the store is created and saving is wired through a store subscription.
 - **Testing real login flows.** MockMvc integration tests register and log in real users, reuse the `Set-Cookie` JWT as a cookie on subsequent requests and assert 401/403/201 paths for anonymous, customer and admin sessions; the seeded admin hash is generated with the same `BCryptPasswordEncoder` used at runtime.
 
 ## Roadmap
 
-- Shopping cart
 - Orders and order history
 - Admin backoffice (products, orders, users)
 - Docker packaging for the full stack
