@@ -6,15 +6,22 @@ import {
   Button,
   Chip,
   Divider,
+  IconButton,
   Paper,
   Skeleton,
+  Snackbar,
   Stack,
   Typography,
 } from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import RemoveIcon from '@mui/icons-material/Remove'
 import { fetchProduct, type Product } from '../api/catalog'
 import { getErrorMessage, isNotFoundError } from '../api/errors'
 import ProductImage from '../components/catalog/ProductImage'
+import { addItem } from '../features/cart/cartSlice'
+import { useAppDispatch } from '../store/hooks'
 import { formatPrice } from '../utils/format'
 
 type LoadStatus = 'loading' | 'succeeded' | 'failed'
@@ -52,12 +59,15 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
   const location = useLocation()
   const from = (location.state as ProductLocationState | null)?.from ?? '/'
+  const dispatch = useAppDispatch()
 
   const [product, setProduct] = useState<Product | null>(null)
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [notFound, setNotFound] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [quantity, setQuantity] = useState(1)
+  const [addedOpen, setAddedOpen] = useState(false)
 
   useEffect(() => {
     if (!id) {
@@ -75,6 +85,7 @@ export default function ProductDetailPage() {
       .then((data) => {
         if (active) {
           setProduct(data)
+          setQuantity(1)
           setStatus('succeeded')
         }
       })
@@ -135,6 +146,11 @@ export default function ProductDetailPage() {
     )
   }
 
+  const handleAddToCart = () => {
+    dispatch(addItem({ product, quantity }))
+    setAddedOpen(true)
+  }
+
   return (
     <Stack spacing={3}>
       <Box>
@@ -175,12 +191,56 @@ export default function ProductDetailPage() {
           ) : (
             <Chip label="Out of stock" color="error" variant="outlined" sx={{ alignSelf: 'flex-start' }} />
           )}
+
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <IconButton
+                aria-label="Decrease quantity"
+                disabled={quantity <= 1 || product.stock === 0}
+                onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+              >
+                <RemoveIcon />
+              </IconButton>
+              <Typography variant="body1" aria-live="polite" sx={{ minWidth: 28, textAlign: 'center' }}>
+                {quantity}
+              </Typography>
+              <IconButton
+                aria-label="Increase quantity"
+                disabled={product.stock === 0 || quantity >= product.stock}
+                onClick={() => setQuantity((current) => Math.min(product.stock, current + 1))}
+              >
+                <AddIcon />
+              </IconButton>
+            </Stack>
+            <Button
+              variant="contained"
+              size="large"
+              startIcon={<AddShoppingCartIcon />}
+              disabled={product.stock === 0}
+              onClick={handleAddToCart}
+            >
+              Add to cart
+            </Button>
+          </Stack>
+
           <Divider />
           <Typography variant="body1" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
             {product.description}
           </Typography>
         </Stack>
       </Box>
+
+      <Snackbar
+        open={addedOpen}
+        autoHideDuration={3000}
+        onClose={() => setAddedOpen(false)}
+        message="Added to cart"
+        action={
+          <Button color="inherit" size="small" component={RouterLink} to="/cart">
+            View cart
+          </Button>
+        }
+      />
     </Stack>
   )
 }

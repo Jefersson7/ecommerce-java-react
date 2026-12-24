@@ -4,12 +4,14 @@ import { render } from '@testing-library/react'
 import { ThemeProvider } from '@mui/material'
 import { Provider } from 'react-redux'
 import authReducer, { initialAuthState, type AuthState } from '../features/auth/authSlice'
+import cartReducer, { initialCartState, type CartState } from '../features/cart/cartSlice'
 import catalogReducer, { initialCatalogState, type CatalogState } from '../features/catalog/catalogSlice'
 import { theme } from '../theme'
 
 interface TestPreloadedState {
   catalog?: CatalogState
   auth?: AuthState
+  cart?: CartState
 }
 
 export function createTestStore(preloadedState?: TestPreloadedState) {
@@ -17,10 +19,12 @@ export function createTestStore(preloadedState?: TestPreloadedState) {
     reducer: {
       catalog: catalogReducer,
       auth: authReducer,
+      cart: cartReducer,
     },
     preloadedState: {
       catalog: preloadedState?.catalog ?? initialCatalogState,
       auth: preloadedState?.auth ?? initialAuthState,
+      cart: preloadedState?.cart ?? initialCartState,
     },
   })
 }

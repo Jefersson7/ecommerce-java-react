@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   AppBar,
+  Badge,
   Box,
   Button,
   Container,
@@ -14,8 +15,10 @@ import {
   Typography,
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
+import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined'
 import HeaderSearch from './HeaderSearch'
 import { logout } from '../features/auth/authSlice'
+import { selectCartCount } from '../features/cart/cartSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 
 export default function AppLayout() {
@@ -26,6 +29,7 @@ export default function AppLayout() {
 
   const user = useAppSelector((state) => state.auth.user)
   const status = useAppSelector((state) => state.auth.status)
+  const cartCount = useAppSelector(selectCartCount)
   const from = `${location.pathname}${location.search}`
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register'
 
@@ -78,6 +82,13 @@ export default function AppLayout() {
             </Box>
           )}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 'auto' }}>
+            {!isAuthPage && (
+              <IconButton color="inherit" component={RouterLink} to="/cart" aria-label="Cart">
+                <Badge badgeContent={cartCount} color="warning">
+                  <ShoppingCartOutlinedIcon />
+                </Badge>
+              </IconButton>
+            )}
             {status === 'authenticated' && user ? (
               <>
                 <Typography
@@ -117,6 +128,9 @@ export default function AppLayout() {
           <List>
             <ListItemButton component={RouterLink} to="/">
               <ListItemText primary="Catalog" />
+            </ListItemButton>
+            <ListItemButton component={RouterLink} to="/cart">
+              <ListItemText primary={cartCount > 0 ? `Cart (${cartCount})` : 'Cart'} />
             </ListItemButton>
             {status === 'guest' && (
               <>

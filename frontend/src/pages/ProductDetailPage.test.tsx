@@ -64,4 +64,33 @@ describe('ProductDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Wireless Headphones' })).toBeInTheDocument()
     expect(fetchProductMock).toHaveBeenCalledTimes(2)
   })
+
+  it('adds the product to the cart with the selected quantity', async () => {
+    fetchProductMock.mockResolvedValue({ ...headphonesDetail, id: 7 })
+    const { store } = renderApp(<App />)
+    await screen.findByRole('heading', { name: 'Wireless Headphones' })
+
+    const quantity = screen.getByText('1')
+    expect(quantity).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to cart' }))
+
+    expect(store.getState().cart.items).toEqual([
+      expect.objectContaining({ productId: 7, name: 'Wireless Headphones', quantity: 3 }),
+    ])
+    expect(await screen.findByText('Added to cart')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View cart' })).toHaveAttribute('href', '/cart')
+  })
+
+  it('does not allow adding an out-of-stock product', async () => {
+    fetchProductMock.mockResolvedValue({ ...headphonesDetail, id: 7, stock: 0 })
+    const { store } = renderApp(<App />)
+    await screen.findByRole('heading', { name: 'Wireless Headphones' })
+
+    expect(screen.getByRole('button', { name: 'Add to cart' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Increase quantity' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Decrease quantity' })).toBeDisabled()
+    expect(store.getState().cart.items).toEqual([])
+  })
 })

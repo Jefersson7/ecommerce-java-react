@@ -44,13 +44,40 @@ describe('AppLayout authentication navigation', () => {
     expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
   })
 
-  it('hides the catalog search and sign in link on auth pages', () => {
+  it('hides the catalog search, cart and sign in link on auth pages', () => {
     window.history.pushState({}, '', '/login')
     renderApp(<App />, { auth: { user: null, status: 'guest' } })
 
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Search')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Cart' })).not.toBeInTheDocument()
+  })
+
+  it('shows the cart badge and drawer entry with the item count', async () => {
+    renderApp(<App />, {
+      auth: { user: null, status: 'guest' },
+      cart: {
+        items: [
+          {
+            productId: 1,
+            name: 'Wireless Headphones',
+            price: 129.99,
+            imageUrl: null,
+            stock: 24,
+            quantity: 2,
+          },
+        ],
+      },
+    })
+    await screen.findByText('Wireless Headphones')
+
+    const cartLink = screen.getByRole('link', { name: 'Cart' })
+    expect(cartLink).toHaveAttribute('href', '/cart')
+    expect(cartLink).toHaveTextContent('2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(await screen.findByRole('link', { name: 'Cart (2)' })).toBeInTheDocument()
   })
 
   it('shows the user and logs out from the header', async () => {

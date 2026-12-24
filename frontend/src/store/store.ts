@@ -1,12 +1,27 @@
 import { configureStore } from '@reduxjs/toolkit'
 import authReducer from '../features/auth/authSlice'
+import cartReducer from '../features/cart/cartSlice'
+import { loadCartItems, saveCartItems } from '../features/cart/cartStorage'
 import catalogReducer from '../features/catalog/catalogSlice'
 
 export const store = configureStore({
   reducer: {
     catalog: catalogReducer,
     auth: authReducer,
+    cart: cartReducer,
   },
+  preloadedState: {
+    cart: { items: loadCartItems() },
+  },
+})
+
+let lastCartItems = store.getState().cart.items
+store.subscribe(() => {
+  const items = store.getState().cart.items
+  if (items !== lastCartItems) {
+    lastCartItems = items
+    saveCartItems(items)
+  }
 })
 
 export type RootState = ReturnType<typeof store.getState>

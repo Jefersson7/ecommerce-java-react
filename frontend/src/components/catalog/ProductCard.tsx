@@ -1,13 +1,17 @@
 import { Link as RouterLink, useLocation } from 'react-router-dom'
 import {
+  Box,
+  Button,
   Card,
-  CardActionArea,
   CardContent,
   Chip,
   Stack,
   Typography,
 } from '@mui/material'
+import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart'
 import type { ProductSummary } from '../../api/catalog'
+import { addItem } from '../../features/cart/cartSlice'
+import { useAppDispatch } from '../../store/hooks'
 import { formatPrice } from '../../utils/format'
 import ProductImage from './ProductImage'
 
@@ -16,21 +20,23 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
+  const dispatch = useAppDispatch()
   const location = useLocation()
   const from = `${location.pathname}${location.search}`
 
   return (
     <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <CardActionArea
+      <Box
         component={RouterLink}
         to={`/products/${product.id}`}
         state={{ from }}
         sx={{
-          flexGrow: 1,
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'stretch',
-          justifyContent: 'flex-start',
+          flexGrow: 1,
+          color: 'inherit',
+          textDecoration: 'none',
+          '&:hover h2': { textDecoration: 'underline' },
         }}
       >
         <ProductImage src={product.imageUrl} alt={product.name} />
@@ -63,7 +69,18 @@ export default function ProductCard({ product }: ProductCardProps) {
             )}
           </Stack>
         </CardContent>
-      </CardActionArea>
+      </Box>
+      <Box sx={{ px: 2, pb: 2 }}>
+        <Button
+          variant="outlined"
+          fullWidth
+          startIcon={<AddShoppingCartIcon />}
+          disabled={product.stock === 0}
+          onClick={() => dispatch(addItem({ product }))}
+        >
+          Add to cart
+        </Button>
+      </Box>
     </Card>
   )
 }

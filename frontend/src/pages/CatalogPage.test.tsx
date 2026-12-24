@@ -209,4 +209,19 @@ describe('CatalogPage', () => {
     )
     expect(await screen.findByText('Wireless Headphones')).toBeInTheDocument()
   })
+
+  it('adds in-stock products to the cart from the product card', async () => {
+    fetchProductsMock.mockResolvedValue(makePage([headphones, keyboard]))
+    const { store } = renderApp(<App />)
+    await screen.findByText('Wireless Headphones')
+
+    const addButtons = screen.getAllByRole('button', { name: 'Add to cart' })
+    expect(addButtons[1]).toBeDisabled()
+    fireEvent.click(addButtons[0])
+
+    expect(store.getState().cart.items).toEqual([
+      expect.objectContaining({ productId: 1, name: 'Wireless Headphones', quantity: 1 }),
+    ])
+    expect(window.location.pathname).toBe('/')
+  })
 })
