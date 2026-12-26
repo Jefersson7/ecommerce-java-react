@@ -1,7 +1,7 @@
 services:
   db:
     image: postgres:17-alpine
-    container_name: ecommerce-db
+    container_name: ${DB_CONTAINER_NAME:-ecommerce-db}
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-ecommerce}
@@ -16,6 +16,50 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: ${API_CONTAINER_NAME:-ecommerce-api}
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-ecommerce}
+      DB_USER: ${DB_USER:-ecommerce}
+      DB_PASSWORD: ${DB_PASSWORD:-ecommerce}
+      SERVER_PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      JWT_TTL: ${JWT_TTL:-2h}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: ${WEB_CONTAINER_NAME:-ecommerce-web}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   ecommerce-db-data:

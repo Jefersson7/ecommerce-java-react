@@ -2,7 +2,7 @@
 
 Full-stack e-commerce application with a REST API built on Spring Boot (Java 21) and PostgreSQL, and a React + TypeScript single-page application.
 
-> Current status: the product catalog, user accounts, shopping cart, orders and the admin backoffice are live — browse and filter products, register, log in with an `HttpOnly` session cookie, keep a persistent cart, place orders with server-side stock reservation, confirm or cancel them from your order history, and use the `/admin` pages as an administrator to manage products (including inactive ones), review or cancel orders and create, edit, activate or deactivate users. Docker packaging for the full stack is added in the next milestone; this README is updated alongside it.
+> Current status: all planned milestones (F0–F7) are complete. The product catalog, user accounts, shopping cart, orders, admin backoffice and full-stack Docker packaging are live — browse and filter products, register, log in with an `HttpOnly` session cookie, keep a persistent cart, place orders with server-side stock reservation, confirm or cancel them from your order history, use the `/admin` pages to manage products, orders and users, or start the whole stack with `docker compose up --build -d`.
 
 ## Tech stack
 
@@ -12,12 +12,13 @@ Full-stack e-commerce application with a REST API built on Spring Boot (Java 21)
 | Database | PostgreSQL 17 (Docker) |
 | Frontend | React 19, TypeScript, Vite 8, MUI 9, React Router, Redux Toolkit, axios, Vitest + React Testing Library |
 | Testing | JUnit 5, Mockito, MockMvc, Testcontainers (PostgreSQL), JaCoCo |
+| Containers | Docker multi-stage builds, Docker Compose, nginx |
 
 ## Prerequisites
 
-- Java 21
-- Docker (with Docker Compose) — used for the local database and for integration tests
-- Node.js 24+ and npm 11+
+- Docker (with Docker Compose) — enough to run the full stack and the integration tests
+- Java 21 — only needed for running the backend or tests outside Docker
+- Node.js 24+ and npm 11+ — only needed for running the frontend or tests outside Docker
 - Maven Wrapper is included in `backend/` (`./mvnw`), so no local Maven installation is required
 
 ## Project structure
@@ -25,19 +26,51 @@ Full-stack e-commerce application with a REST API built on Spring Boot (Java 21)
 ```
 ecommerce-java-react/
 ├── backend/                  Spring Boot REST API (Maven)
+│   ├── Dockerfile            Multi-stage backend image
 │   └── src/main/java/com/ecommerce/api/
 ├── frontend/                 React + TypeScript SPA (Vite)
-├── docs/screenshots/         Screenshots of the main flows
-├── docker-compose.yml        Local PostgreSQL
+│   ├── Dockerfile            Multi-stage SPA image
+│   └── nginx.conf            Static SPA serving + /api reverse proxy
+├── docker-compose.yml        PostgreSQL + backend + frontend
 ├── .env.example              Environment variables template
 └── README.md
 ```
 
-## Run locally
+## Run with Docker Compose (full stack)
+
+The fastest way to run everything is Docker Compose. It builds the backend and frontend images, starts PostgreSQL, runs Flyway migrations and exposes the storefront through nginx (which also proxies `/api` to the backend).
+
+```bash
+cp .env.example .env   # optional; defaults are used otherwise
+docker compose up --build -d
+```
+
+The root `.env` file is optional and **git-ignored**: it is meant for local overrides and secrets, while `.env.example` is the versioned template. Docker Compose loads `.env` automatically from the project root and substitutes the `${VAR:-default}` values in `docker-compose.yml` (database credentials, host ports, JWT settings and allowed origins); without it, the defaults in Compose and `application.yml` are used. Never commit `.env` with real secrets, and override `JWT_SECRET` for any non-local environment.
+
+The `-d` flag detaches the containers so the command returns and you can keep using the terminal. Wait until the `db`, `backend` and `frontend` services are healthy (`docker compose ps`), then open:
+
+- Storefront: <http://localhost:5173>
+- API health: <http://localhost:8080/api/health>
+- Swagger UI: <http://localhost:8080/api/swagger-ui/index.html>
+
+Sign in with the demo account below, or register a customer from the UI. Data is stored in the `ecommerce-db-data` volume and survives restarts; `docker compose down -v` removes it and resets the database to the seeded state.
+
+Useful commands:
+
+```bash
+docker compose ps                # check container health and ports
+docker compose logs -f backend   # follow backend logs
+docker compose down              # stop the stack, keep data
+docker compose up --build -d     # rebuild and start detached again
+```
+
+Host ports can be overridden with environment variables or `.env`: `SERVER_PORT` (default `8080` for the API), `FRONTEND_PORT` (default `5173` for the web app) and `DB_PORT` (default `5432`). If you change `FRONTEND_PORT`, also set `APP_ALLOWED_ORIGINS` to include the new frontend origin (for example `http://localhost:5174`) so state-changing requests pass the origin check.
+
+## Run locally (development)
 
 ### 1. Database
 
-Optionally copy the environment template first (`cp .env.example .env`); the defaults below are used otherwise.
+Optionally copy the environment template first (`cp .env.example .env`); Docker Compose reads it for the local database service, and the defaults below are used otherwise.
 
 ```bash
 docker compose up -d db
@@ -51,7 +84,7 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-Flyway applies the schema and seed migrations on startup. The application reads these environment variables (all optional — defaults in parentheses):
+Flyway applies the schema and seed migrations on startup. Unlike Docker Compose, Spring Boot does not read the root `.env` file automatically: export variables in your shell (for example `SERVER_PORT=8081 ./mvnw spring-boot:run`) to override the defaults in `application.yml`. The application reads these environment variables (all optional — defaults in parentheses):
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -65,6 +98,7 @@ Flyway applies the schema and seed migrations on startup. The application reads 
 | `JWT_TTL` | `2h` | Access token and session cookie lifetime |
 | `COOKIE_SECURE` | `false` | Marks the session cookie `Secure` (enable behind HTTPS) |
 | `APP_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:8080` | Comma-separated origins allowed on unsafe methods |
+| `FRONTEND_PORT` | `5173` | Compose only: host port mapped to the nginx frontend container |
 
 Once started:
 
@@ -189,7 +223,8 @@ npm run lint
 - **No refresh token (trade-off).** A single 2 h access token keeps the auth flow small; when it expires the user signs in again. Logout revokes the current token, but there is no token rotation or session listing. Future work: short-lived access token in memory plus a rotating refresh token hashed in the database and stored in a `Path=/api/auth` cookie, revoked on logout.
 - **Password handling and generic errors.** Passwords are stored as BCrypt hashes; failed logins always return `401 Invalid email or password` regardless of whether the email exists or the account is inactive; duplicate registration returns `409 EMAIL_ALREADY_EXISTS`.
 - **Entity inheritance for roles.** `User` is an abstract `SINGLE_TABLE` entity with a `user_type` discriminator mapped to `Customer` and `Admin`; registration always creates a `Customer`, and the user's role drives Spring Security authorities (`ROLE_CUSTOMER`, `ROLE_ADMIN`).
-- **Authorization in two layers.** `SecurityFilterChain` rules protect read vs. write product endpoints (`/admin/**` reserved for the future backoffice) and `@PreAuthorize("hasRole('ADMIN')")` guards product writes as defense in depth; security entry points and access-denied handlers emit the same `ProblemDetail` shape as MVC errors.
+- **Authorization in two layers.** `SecurityFilterChain` rules restrict user management (`/users/**`), product writes/activation and admin-only product status filters, while `@PreAuthorize("hasRole('ADMIN')")` guards the admin write/management controllers as defense in depth; security entry points and access-denied handlers emit the same `ProblemDetail` shape as MVC errors.
+- **Full-stack Docker packaging.** The backend image uses a multi-stage build (JDK + Maven wrapper to build, JRE runtime running as a non-root user); the frontend is built with `npm ci` and served by nginx from the static `dist/` output. nginx also reverse-proxies `/api/` to the `backend` service, so the browser talks to a single origin and the `HttpOnly` cookie plus origin allow-list behave exactly as in local development. Compose wires PostgreSQL and backend healthchecks into `depends_on`, so Flyway finishes before nginx starts accepting traffic; images use build contexts with `.dockerignore` files to keep `target/`, `node_modules/` and local artifacts out of the build.
 - **Coverage gate in `verify`.** JaCoCo generates the HTML report during `verify` and enforces at least 80% line coverage across the backend; keeping the threshold in the build makes coverage part of the definition of done rather than a manual check.
 - **Catalog state in Redux Toolkit.** The `catalog` slice tracks items, pagination metadata, loading and error state, and discards stale responses from superseded requests using the thunk request id.
 - **Redux Toolkit over Context API.** Shared state (catalog, auth and cart) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
@@ -214,9 +249,10 @@ npm run lint
 - **Keeping lint clean without derived state in effects.** Synchronising form/props state with `setState` inside `useEffect` triggered React lint warnings; the price slider and detail-page loading states were refactored to derive values from props/initial state and update loading flags from event handlers, so `npm run lint` finishes with no warnings.
 - **Testing real login flows.** MockMvc integration tests register and log in real users, reuse the `Set-Cookie` JWT as a cookie on subsequent requests and assert 401/403/201 paths for anonymous, customer and admin sessions; the seeded admin hash is generated with the same `BCryptPasswordEncoder` used at runtime.
 - **Filtering users by role in a single-table hierarchy.** `User` uses `SINGLE_TABLE` inheritance with `Admin`/`Customer` subclasses, so the admin user filter maps the `Role` parameter to the JPA entity type (`root.type()`) instead of duplicating a discriminator column in the entity. Because the role lives in the discriminator column, promoting or demoting an account runs a native `UPDATE` that rewrites `user_type` (keeping the same row and its orders) and clears the persistence context before re-reading the entity as the new subtype.
+- **Serving the SPA and API behind nginx.** The production frontend container needs both history-API fallback (`try_files ... /index.html`) for client-side routes like `/admin/products` and a proxy for `/api/`; proxying without rewriting the path keeps the backend context path and `Path=/api` cookie intact, and forwarding the original `Host`/`Origin` headers keeps `APP_ALLOWED_ORIGINS` working through the container. The frontend healthcheck targets `127.0.0.1` explicitly because `localhost` inside the Alpine container resolved to IPv6 while nginx was listening on IPv4.
 - **Role-aware controls without duplicated endpoints.** Extending `GET /api/products`, `GET /api/orders` and `POST /api/orders/{id}/cancel` with role-aware behavior kept the API surface small, but required explicit tests for every access combination (anonymous, customer owning/foreign, admin) so a customer can never widen a query or act on another user's order.
 - **Deactivation invalidating live sessions.** Because JWTs are stateless, deactivating a user only has an immediate effect if authentication re-checks the account; `AppUserDetailsService` already marks inactive users as disabled, and an integration test verifies that a previously issued cookie stops working right after deactivation.
 
 ## Roadmap
 
-- F7: Dockerfiles and full-stack `docker compose` packaging, final README and demo screenshots
+All planned milestones (F0–F7) are complete.
