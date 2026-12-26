@@ -11,7 +11,7 @@ Full-stack e-commerce application with a REST API built on Spring Boot (Java 21)
 | Backend | Java 21, Spring Boot 4.2.1, Spring Web MVC, Spring Data JPA (Hibernate), Spring Security, JJWT 0.13, Bean Validation, Flyway, springdoc-openapi 3.3.1, Maven |
 | Database | PostgreSQL 17 (Docker) |
 | Frontend | React 19, TypeScript, Vite 8, MUI 9, React Router, Redux Toolkit, axios, Vitest + React Testing Library |
-| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (PostgreSQL) |
+| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (PostgreSQL), JaCoCo |
 
 ## Prerequisites
 
@@ -160,6 +160,8 @@ cd backend
 ./mvnw verify
 ```
 
+`verify` also runs JaCoCo: the HTML report is generated at `backend/target/site/jacoco/index.html` and the build fails if overall line coverage drops below 80%.
+
 Frontend — Vitest + React Testing Library:
 
 ```bash
@@ -188,6 +190,7 @@ npm run lint
 - **Password handling and generic errors.** Passwords are stored as BCrypt hashes; failed logins always return `401 Invalid email or password` regardless of whether the email exists or the account is inactive; duplicate registration returns `409 EMAIL_ALREADY_EXISTS`.
 - **Entity inheritance for roles.** `User` is an abstract `SINGLE_TABLE` entity with a `user_type` discriminator mapped to `Customer` and `Admin`; registration always creates a `Customer`, and the user's role drives Spring Security authorities (`ROLE_CUSTOMER`, `ROLE_ADMIN`).
 - **Authorization in two layers.** `SecurityFilterChain` rules protect read vs. write product endpoints (`/admin/**` reserved for the future backoffice) and `@PreAuthorize("hasRole('ADMIN')")` guards product writes as defense in depth; security entry points and access-denied handlers emit the same `ProblemDetail` shape as MVC errors.
+- **Coverage gate in `verify`.** JaCoCo generates the HTML report during `verify` and enforces at least 80% line coverage across the backend; keeping the threshold in the build makes coverage part of the definition of done rather than a manual check.
 - **Catalog state in Redux Toolkit.** The `catalog` slice tracks items, pagination metadata, loading and error state, and discards stale responses from superseded requests using the thunk request id.
 - **Redux Toolkit over Context API.** Shared state (catalog, auth and cart) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
 - **Cart in Redux Toolkit persisted to `localStorage`.** The `cart` slice stores a product snapshot (`productId`, `name`, `price`, `imageUrl`, `stock`, `quantity`); it is hydrated when the store is created from a versioned key (`ecommerce.cart.v1`) and saved whenever items change. Quantities are clamped to available stock, out-of-stock products cannot be added, logout clears the cart and login keeps the guest cart. Prices and stock in the cart are a snapshot; order creation validates them and computes totals server-side.
@@ -208,6 +211,7 @@ npm run lint
 - **Revoking a stateless token.** A signed JWT cannot be deleted server-side, so logout persists its `jti` in `revoked_tokens`; the filter checks that table on authenticated requests and expired rows are pruned opportunistically, keeping the happy path stateless while making revocation durable across restarts.
 - **Persisting the cart safely.** `localStorage` content is parsed defensively (malformed entries and out-of-range quantities are discarded) and storage failures are swallowed, while the reducer stays pure because hydration happens before the store is created and saving is wired through a store subscription.
 - **Deterministic query-count assertions.** In transactional integration tests Hibernate Statistics also counted pending auto-flushes, so the order query-count test flushes the persistence context before clearing the statistics; this keeps the N+1 regression check stable and meaningful.
+- **Keeping lint clean without derived state in effects.** Synchronising form/props state with `setState` inside `useEffect` triggered React lint warnings; the price slider and detail-page loading states were refactored to derive values from props/initial state and update loading flags from event handlers, so `npm run lint` finishes with no warnings.
 - **Testing real login flows.** MockMvc integration tests register and log in real users, reuse the `Set-Cookie` JWT as a cookie on subsequent requests and assert 401/403/201 paths for anonymous, customer and admin sessions; the seeded admin hash is generated with the same `BCryptPasswordEncoder` used at runtime.
 - **Filtering users by role in a single-table hierarchy.** `User` uses `SINGLE_TABLE` inheritance with `Admin`/`Customer` subclasses, so the admin user filter maps the `Role` parameter to the JPA entity type (`root.type()`) instead of duplicating a discriminator column in the entity. Because the role lives in the discriminator column, promoting or demoting an account runs a native `UPDATE` that rewrites `user_type` (keeping the same row and its orders) and clears the persistence context before re-reading the entity as the new subtype.
 - **Role-aware controls without duplicated endpoints.** Extending `GET /api/products`, `GET /api/orders` and `POST /api/orders/{id}/cancel` with role-aware behavior kept the API surface small, but required explicit tests for every access combination (anonymous, customer owning/foreign, admin) so a customer can never widen a query or act on another user's order.
@@ -215,4 +219,4 @@ npm run lint
 
 ## Roadmap
 
-- Docker packaging for the full stack
+- F7: Dockerfiles and full-stack `docker compose` packaging, final README and demo screenshots
