@@ -14,14 +14,21 @@ import com.ecommerce.api.order.dto.OrderItemCount;
 import com.ecommerce.api.order.dto.OrderItemRequest;
 import com.ecommerce.api.order.dto.OrderResponse;
 import com.ecommerce.api.order.dto.OrderSummaryResponse;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -108,9 +115,25 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public PageResponse<OrderSummaryResponse> listOrders(String email, int page, int size) {
+        return listOrders(email, false, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderSummaryResponse> listOrders(
+            String email,
+            boolean admin,
+            OrderStatus status,
+            int page,
+            int size
+    ) {
         validatePagination(page, size);
-        Page<Order> orders = orderRepository.findByUserEmailIgnoreCaseOrderByCreatedAtDescIdDesc(
-                email, PageRequest.of(page, size));
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))
+        );
+        Specification<Order> specification = orderSpecification(email, admin, status);
+        Page<Order> orders = orderRepository.findAll(specification, pageable);
 
         List<Long> orderIds = orders.getContent().stream().map(Order::getId).toList();
         Map<Long, Long> itemCounts = orderIds.isEmpty()
@@ -124,8 +147,15 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderResponse getOrder(String email, Long id) {
-        return orderRepository.findByIdAndUserEmailWithItems(id, email)
-                .map(OrderResponse::from)
+        return getOrder(email, false, id);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse getOrder(String email, boolean admin, Long id) {
+        Optional<Order> order = admin
+                ? orderRepository.findByIdWithItemsAndUser(id)
+                : orderRepository.findByIdAndUserEmailWithItems(id, email);
+        return order.map(OrderResponse::from)
                 .orElseThrow(() -> orderNotFound(id));
     }
 
@@ -145,8 +175,15 @@ public class OrderService {
 
     @Transactional
     public OrderResponse cancelOrder(String email, Long id) {
-        Order order = orderRepository.findByIdAndUserEmailForUpdate(id, email)
-                .orElseThrow(() -> orderNotFound(id));
+        return cancelOrder(email, false, id);
+    }
+
+    @Transactional
+    public OrderResponse cancelOrder(String email, boolean admin, Long id) {
+        Optional<Order> lockedOrder = admin
+                ? orderRepository.findByIdForUpdate(id)
+                : orderRepository.findByIdAndUserEmailForUpdate(id, email);
+        Order order = lockedOrder.orElseThrow(() -> orderNotFound(id));
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new ConflictException(
                     "INVALID_ORDER_STATUS",
@@ -169,6 +206,22 @@ public class OrderService {
 
         order.cancel();
         return OrderResponse.from(orderRepository.save(order));
+    }
+
+    private static Specification<Order> orderSpecification(String email, boolean admin, OrderStatus status) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (!admin) {
+                predicates.add(cb.equal(
+                        cb.lower(root.get("user").get("email")),
+                        email.toLowerCase(Locale.ROOT)
+                ));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
     }
 
     private static void validatePagination(int page, int size) {

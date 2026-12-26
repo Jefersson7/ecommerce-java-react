@@ -2,7 +2,7 @@
 
 Full-stack e-commerce application with a REST API built on Spring Boot (Java 21) and PostgreSQL, and a React + TypeScript single-page application.
 
-> Current status: the product catalog, user accounts, shopping cart and orders are live — browse and filter products, register, log in with an `HttpOnly` session cookie, manage product writes as an admin, keep a persistent cart, place orders with server-side stock reservation and confirm or cancel them from your order history. The admin backoffice is added in the next milestone; this README is updated alongside it.
+> Current status: the product catalog, user accounts, shopping cart, orders and the admin backoffice are live — browse and filter products, register, log in with an `HttpOnly` session cookie, keep a persistent cart, place orders with server-side stock reservation, confirm or cancel them from your order history, and use the `/admin` pages as an administrator to manage products (including inactive ones), review or cancel orders and create, edit, activate or deactivate users. Docker packaging for the full stack is added in the next milestone; this README is updated alongside it.
 
 ## Tech stack
 
@@ -106,20 +106,28 @@ All endpoints live under the `/api` prefix.
 | GET | `/api/auth/me` | Authenticated | Return the user for the current session cookie |
 | POST | `/api/auth/logout` | Public | Revoke the current token and clear the session cookie (`204`) |
 | GET | `/api/categories` | Public | List all categories sorted by name |
-| GET | `/api/products` | Public | Search active products with filters, sorting and pagination |
-| GET | `/api/products/{id}` | Public | Product detail; inactive or unknown products return `404` |
+| GET | `/api/products` | Public | Search products with filters, sorting and pagination; defaults to active products |
+| GET | `/api/products/{id}` | Public | Product detail; inactive products return `404` for non-admins, `ADMIN` can view them |
 | POST | `/api/products` | `ADMIN` | Create a product (`201` + `Location` header) |
 | PUT | `/api/products/{id}` | `ADMIN` | Update a product |
 | DELETE | `/api/products/{id}` | `ADMIN` | Deactivate a product (soft delete, `204`) |
+| POST | `/api/products/{id}/activate` | `ADMIN` | Reactivate a deactivated product |
+| GET | `/api/users` | `ADMIN` | List users with `search`, `role`, `active` filters and pagination |
+| POST | `/api/users` | `ADMIN` | Create a `CUSTOMER` or `ADMIN` account (`201` + `Location`); duplicate email returns `409 EMAIL_ALREADY_EXISTS` |
+| PUT | `/api/users/{id}` | `ADMIN` | Update a user's name, email and role; own account returns `409 CANNOT_EDIT_SELF` |
+| POST | `/api/users/{id}/deactivate` | `ADMIN` | Soft-deactivate a user account; deactivating yourself returns `409 CANNOT_DEACTIVATE_SELF` |
+| POST | `/api/users/{id}/activate` | `ADMIN` | Reactivate a previously deactivated user account |
 | POST | `/api/orders` | Authenticated | Create a `PENDING` order (`201` + `Location`), reserving stock and snapshotting prices |
-| GET | `/api/orders` | Authenticated | List the authenticated user's orders, newest first (`page`, `size`) |
-| GET | `/api/orders/{id}` | Authenticated | Detail of one of the user's orders; foreign or unknown orders return `404` |
-| POST | `/api/orders/{id}/confirm` | Authenticated | Move a `PENDING` order to `CONFIRMED`; any other state returns `409 INVALID_ORDER_STATUS` |
-| POST | `/api/orders/{id}/cancel` | Authenticated | Move a `PENDING` order to `CANCELLED` and release its reserved stock |
+| GET | `/api/orders` | Authenticated | List orders, newest first: customers see their own, `ADMIN` sees all (`page`, `size`, optional `status`) |
+| GET | `/api/orders/{id}` | Authenticated | Order detail for its owner or an `ADMIN`; foreign or unknown orders return `404` |
+| POST | `/api/orders/{id}/confirm` | Authenticated (owner) | Move a `PENDING` order to `CONFIRMED`; any other state returns `409 INVALID_ORDER_STATUS` |
+| POST | `/api/orders/{id}/cancel` | Authenticated (owner or `ADMIN`) | Move a `PENDING` order to `CANCELLED` and release its reserved stock |
 
 Authentication uses a JWT stored in an `HttpOnly; SameSite=Strict; Path=/api` cookie named `access_token`, set by `POST /api/auth/login` and cleared by `POST /api/auth/logout`. Requests to protected endpoints authenticate automatically through the cookie (in Swagger UI, call `POST /api/auth/login` first and subsequent requests include it). Anonymous requests to protected endpoints receive `401 UNAUTHENTICATED`; an authenticated user without the required role receives `403 FORBIDDEN`.
 
-`POST /api/orders` takes `{ "items": [{ "productId": 1, "quantity": 2 }] }`. Orders start as `PENDING` (stock reserved, prices snapshotted); the owner can confirm them (`CONFIRMED`, terminal) or cancel them (`CANCELLED`, stock restored). Product prices and stock are always resolved server-side.
+`POST /api/orders` takes `{ "items": [{ "productId": 1, "quantity": 2 }] }`. Orders start as `PENDING` (stock reserved, prices snapshotted); the owner can confirm them (`CONFIRMED`, terminal) or cancel them (`CANCELLED`, stock restored). Product prices and stock are always resolved server-side. Order responses include the customer (`id`, `name`, `email`) for both customers and admins, and `GET /api/orders` accepts an optional `status` filter (`PENDING`, `CONFIRMED`, `CANCELLED`). `GET /api/users` accepts `search` (name or email), `role` (`CUSTOMER`, `ADMIN`), `active` (`true`/`false`), `page` and `size`.
+
+The admin UI lives under `/admin/products`, `/admin/orders`, `/admin/orders/:id` and `/admin/users`; those routes are rendered only for `ADMIN` and all call the same resource endpoints listed above.
 
 Query parameters for `GET /api/products`:
 
@@ -132,6 +140,7 @@ Query parameters for `GET /api/products`:
 | `page` | `0` | Zero-based page index |
 | `size` | `12` | Page size, between `1` and `48` |
 | `sort` | `name,asc` | `field,direction`; allowed fields: `name`, `price`, `createdAt`; directions `asc` / `desc` |
+| `status` | `active` | `active`, `inactive` or `all`; `inactive` and `all` require `ADMIN` |
 
 Errors use the RFC 9457 Problem Details format (`application/problem+json`) with `type`, `title`, `status`, `detail`, `instance`, and a stable `code` for clients (for example `PRODUCT_NOT_FOUND`, `INVALID_SORT`, `INVALID_PRICE_RANGE`). Validation failures also include an `errors` array of `{ field, message }`.
 
@@ -168,7 +177,9 @@ npm run lint
 - **Custom health endpoint.** `GET /api/health` checks the database with `SELECT 1` and returns only `status`, `database` and `timestamp` (no Actuator dependency).
 - **Dynamic catalog search with JPA Specifications.** Optional filters are composed into predicates only when present, and `LIKE` wildcards in user input are escaped.
 - **Stable pagination contract.** Responses wrap pages in a dedicated `PageResponse` instead of exposing Spring Data's `Page` serialization; sorting is restricted to a whitelist of fields and directions.
-- **Soft deletes for products.** `DELETE /api/products/{id}` marks the product as inactive; the public catalog hides inactive products and their detail endpoint returns `404`.
+- **Soft deletes for products.** `DELETE /api/products/{id}` marks the product as inactive; the public catalog hides inactive products and their detail endpoint returns `404`. `POST /api/products/{id}/activate` reverses it, and the existing `GET /api/products` endpoint exposes an admin-only `status=inactive|all` filter instead of a separate admin route, keeping one catalog API contract for every role.
+- **Role-based access on the same resource endpoints.** There is no separate `/admin` API namespace: `SecurityConfig` and `@PreAuthorize` restrict user management, product writes/activation and inactive catalog views to `ADMIN`, while shared resources (`/api/orders`, `/api/products` reads) check the caller's role and ownership inside the service — customers only see their own orders, and foreign order ids still return `404` to avoid leaking existence. The frontend keeps admin screens under `/admin/...` behind a role guard so the protected area is explicit in the UI.
+- **User administration.** Admins can create `CUSTOMER` or `ADMIN` accounts (`POST /api/users`, same validation and BCrypt hashing as public registration), edit their name, email and role (`PUT /api/users/{id}`) and toggle their active flag with `POST /api/users/{id}/deactivate` and `/activate`; self-edit and self-deactivation are rejected so an admin cannot demote or lock themselves out. Inactive users cannot sign in and their existing JWTs stop authenticating immediately because `AppUserDetailsService` marks them as disabled; reactivating the account restores access with the same credentials. Admin order actions reuse the existing cancel transition (and stock restoration) rather than introducing new order states.
 - **Consistent error responses.** A global exception handler maps every error to RFC 9457 `ProblemDetail` with a stable `code` and field-level `errors` for validation failures.
 - **Stateless JWT in an `HttpOnly` cookie.** `POST /api/auth/login` returns the user and sets a signed JWT (HS256, 2 h) in an `HttpOnly; SameSite=Strict; Path=/api` cookie instead of returning it in the body: JavaScript cannot read it (mitigates token theft via XSS) and same-origin requests send it automatically. `Secure` is configurable for local HTTP development.
 - **CSRF defense in depth.** Because authentication rides on a cookie, state-changing requests (`POST/PUT/PATCH/DELETE`) are rejected with `403 INVALID_ORIGIN` when the `Origin` header is present and not in the allow-list, on top of `SameSite=Strict`.
@@ -181,7 +192,7 @@ npm run lint
 - **Redux Toolkit over Context API.** Shared state (catalog, auth and cart) is updated from several places and drives cross-cutting UI changes, so a centralized store with selectors, predictable reducers and built-in async lifecycle keeps those updates traceable and avoids re-rendering every consumer or hand-rolling async state across multiple contexts.
 - **Cart in Redux Toolkit persisted to `localStorage`.** The `cart` slice stores a product snapshot (`productId`, `name`, `price`, `imageUrl`, `stock`, `quantity`); it is hydrated when the store is created from a versioned key (`ecommerce.cart.v1`) and saved whenever items change. Quantities are clamped to available stock, out-of-stock products cannot be added, logout clears the cart and login keeps the guest cart. Prices and stock in the cart are a snapshot; order creation validates them and computes totals server-side.
 - **Server-side pricing and stock reservation.** `POST /api/orders` only accepts product ids and quantities: the backend loads the products with pessimistic write locks (sorted by id to avoid deadlocks), validates existence, active flag and stock, calculates totals with `BigDecimal`, snapshots name, unit price and image per line, decrements stock and saves the order in a single transaction. Any failing line rolls the whole order back with no side effects. `CONFIRMED` is terminal (no shipping tracking or refunds in scope) and `CANCELLED` is only reachable from `PENDING`, releasing the reserved stock in the same transaction. Trade-off: an abandoned `PENDING` order keeps its stock reserved until the user cancels it; the current mitigation is the **Cancel order** action in the order detail, and a scheduled expiry job could auto-cancel stale pending orders in the future.
-- **Order endpoints stay free of N+1 queries.** Order history uses a paginated order query, its count query and one grouped query for the item counts (three queries regardless of the number of orders). Order detail loads the order and its items with an entity graph and maps only snapshot columns, never touching the product relation. Creating, confirming and cancelling each load their orders/products in one locked query. A Hibernate Statistics integration test asserts these constant query counts.
+- **Order endpoints stay free of N+1 queries.** Order history (for customers and the admin-wide listing) uses a paginated order query with an entity graph for the customer, its count query and one grouped query for the item counts (three queries regardless of the number of orders). Order detail loads the order, items and customer with an entity graph and maps only snapshot columns, never touching the product relation. Creating, confirming and cancelling each load their orders/products in one locked query. Hibernate Statistics integration tests assert these constant query counts.
 - **Filters live in the URL.** Name, categories, price range, sort, page and page size (8, 12, 24 or 48 items) are stored as query parameters, so filtered views are shareable and survive reloads and back/forward navigation. Search sits in the app bar, category checkboxes (none selected means all categories) and a dual-thumb price range slider (with the selected range shown above it) live in a left sidebar that scrolls with the page, and sorting and page size are selectors in the results toolbar. The header search input is debounced, and the price range is applied when the slider interaction ends.
 - **Remote product photos.** `products.image_url` stores absolute Pexels CDN URLs and the API returns them as-is; the frontend renders them with a neutral placeholder when the URL is missing or the image fails to load. Product photos are hotlinked from Pexels under its free license.
 
@@ -198,8 +209,10 @@ npm run lint
 - **Persisting the cart safely.** `localStorage` content is parsed defensively (malformed entries and out-of-range quantities are discarded) and storage failures are swallowed, while the reducer stays pure because hydration happens before the store is created and saving is wired through a store subscription.
 - **Deterministic query-count assertions.** In transactional integration tests Hibernate Statistics also counted pending auto-flushes, so the order query-count test flushes the persistence context before clearing the statistics; this keeps the N+1 regression check stable and meaningful.
 - **Testing real login flows.** MockMvc integration tests register and log in real users, reuse the `Set-Cookie` JWT as a cookie on subsequent requests and assert 401/403/201 paths for anonymous, customer and admin sessions; the seeded admin hash is generated with the same `BCryptPasswordEncoder` used at runtime.
+- **Filtering users by role in a single-table hierarchy.** `User` uses `SINGLE_TABLE` inheritance with `Admin`/`Customer` subclasses, so the admin user filter maps the `Role` parameter to the JPA entity type (`root.type()`) instead of duplicating a discriminator column in the entity. Because the role lives in the discriminator column, promoting or demoting an account runs a native `UPDATE` that rewrites `user_type` (keeping the same row and its orders) and clears the persistence context before re-reading the entity as the new subtype.
+- **Role-aware controls without duplicated endpoints.** Extending `GET /api/products`, `GET /api/orders` and `POST /api/orders/{id}/cancel` with role-aware behavior kept the API surface small, but required explicit tests for every access combination (anonymous, customer owning/foreign, admin) so a customer can never widen a query or act on another user's order.
+- **Deactivation invalidating live sessions.** Because JWTs are stateless, deactivating a user only has an immediate effect if authentication re-checks the account; `AppUserDetailsService` already marks inactive users as disabled, and an integration test verifies that a previously issued cookie stops working right after deactivation.
 
 ## Roadmap
 
-- Admin backoffice (products, orders, users)
 - Docker packaging for the full stack

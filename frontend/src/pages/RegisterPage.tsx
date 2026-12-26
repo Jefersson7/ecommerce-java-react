@@ -93,9 +93,6 @@ export default function RegisterPage() {
             <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
               Create account
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Register to track your orders.
-            </Typography>
           </Box>
 
           {submitError && <Alert severity="error">{submitError}</Alert>}

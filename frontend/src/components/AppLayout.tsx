@@ -32,6 +32,9 @@ export default function AppLayout() {
   const cartCount = useAppSelector(selectCartCount)
   const from = `${location.pathname}${location.search}`
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register'
+  const isAdminPage = location.pathname.startsWith('/admin')
+  const isAdmin = status === 'authenticated' && user?.role === 'ADMIN'
+  const cartLabel = cartCount > 0 ? `My Cart (${cartCount})` : 'My Cart'
 
   const handleLogout = async () => {
     await dispatch(logout())
@@ -67,7 +70,7 @@ export default function AppLayout() {
           >
             E-Commerce
           </Typography>
-          {!isAuthPage && (
+          {!isAuthPage && !isAdminPage && (
             <Box
               sx={{
                 flexGrow: 1,
@@ -130,21 +133,37 @@ export default function AppLayout() {
               <ListItemText primary="Catalog" />
             </ListItemButton>
             <ListItemButton component={RouterLink} to="/cart">
-              <ListItemText primary={cartCount > 0 ? `Cart (${cartCount})` : 'Cart'} />
+              <ListItemText primary={cartLabel} />
             </ListItemButton>
-            {status === 'authenticated' && (
-              <ListItemButton component={RouterLink} to="/orders">
-                <ListItemText primary="My orders" />
-              </ListItemButton>
-            )}
-            {status === 'guest' && (
+            {isAdmin ? (
               <>
-                <ListItemButton component={RouterLink} to="/login" state={{ from }}>
-                  <ListItemText primary="Login" />
+                <ListItemButton component={RouterLink} to="/admin/products">
+                  <ListItemText primary="Products" />
                 </ListItemButton>
-                <ListItemButton component={RouterLink} to="/register" state={{ from }}>
-                  <ListItemText primary="Register" />
+                <ListItemButton component={RouterLink} to="/admin/orders">
+                  <ListItemText primary="Orders" />
                 </ListItemButton>
+                <ListItemButton component={RouterLink} to="/admin/users">
+                  <ListItemText primary="Users" />
+                </ListItemButton>
+              </>
+            ) : (
+              <>
+                {status === 'authenticated' && (
+                  <ListItemButton component={RouterLink} to="/orders">
+                    <ListItemText primary="My orders" />
+                  </ListItemButton>
+                )}
+                {status === 'guest' && (
+                  <>
+                    <ListItemButton component={RouterLink} to="/login" state={{ from }}>
+                      <ListItemText primary="Login" />
+                    </ListItemButton>
+                    <ListItemButton component={RouterLink} to="/register" state={{ from }}>
+                      <ListItemText primary="Register" />
+                    </ListItemButton>
+                  </>
+                )}
               </>
             )}
             {status === 'authenticated' && (

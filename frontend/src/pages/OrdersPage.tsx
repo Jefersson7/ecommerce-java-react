@@ -81,9 +81,6 @@ export default function OrdersPage() {
         <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
           My orders
         </Typography>
-        <Typography color="text.secondary">
-          Review the orders you have placed and confirm pending ones.
-        </Typography>
       </Box>
 
       {status === 'failed' && (

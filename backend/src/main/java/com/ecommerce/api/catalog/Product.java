@@ -62,6 +62,10 @@ public class Product extends BaseEntity {
         this.active = false;
     }
 
+    public void activate() {
+        this.active = true;
+    }
+
     public void decreaseStock(int quantity) {
         if (quantity > stock) {
             throw new IllegalArgumentException("Insufficient stock for product " + getId());

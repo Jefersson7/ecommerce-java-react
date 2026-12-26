@@ -25,6 +25,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -195,8 +198,8 @@ class OrderServiceTest {
     void listOrdersMapsSummariesWithAggregatedItemCounts() {
         Order first = order(10L, "259.98");
         Order second = order(11L, "32.00");
-        PageRequest pageable = PageRequest.of(0, 10);
-        when(orderRepository.findByUserEmailIgnoreCaseOrderByCreatedAtDescIdDesc(EMAIL, pageable))
+        Pageable pageable = ordersPageable(0, 10);
+        when(orderRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(first, second), pageable, 2));
         when(orderItemRepository.countItemsByOrderIds(List.of(10L, 11L)))
                 .thenReturn(List.of(new OrderItemCount(10L, 3L)));
@@ -214,8 +217,8 @@ class OrderServiceTest {
 
     @Test
     void listOrdersSkipsItemCountQueryForEmptyPage() {
-        PageRequest pageable = PageRequest.of(1, 10);
-        when(orderRepository.findByUserEmailIgnoreCaseOrderByCreatedAtDescIdDesc(EMAIL, pageable))
+        Pageable pageable = ordersPageable(1, 10);
+        when(orderRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(Page.empty(pageable));
 
         PageResponse<OrderSummaryResponse> result = orderService.listOrders(EMAIL, 1, 10);
@@ -354,6 +357,14 @@ class OrderServiceTest {
 
         assertEquals(OrderStatus.CANCELLED, response.status());
         assertEquals(0, headphones.getStock());
+    }
+
+    private static Pageable ordersPageable(int page, int size) {
+        return PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))
+        );
     }
 
     private static Product product(long id, String name, String price, int stock, boolean active) {

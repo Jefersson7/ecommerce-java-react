@@ -6,20 +6,31 @@ export interface Category {
   slug: string
 }
 
+export type ProductStatusFilter = 'active' | 'inactive' | 'all'
+
 export interface ProductSummary {
   id: number
   name: string
   price: number
   imageUrl: string | null
   stock: number
+  active: boolean
   category: Category
 }
 
 export interface Product extends ProductSummary {
   description: string
-  active: boolean
   createdAt: string
   updatedAt: string
+}
+
+export interface ProductInput {
+  name: string
+  description: string
+  price: number
+  stock: number
+  imageUrl: string | null
+  categoryId: number
 }
 
 export interface ProductPage {
@@ -38,6 +49,7 @@ export interface ProductQuery {
   page?: number
   size?: number
   sort?: string
+  status?: ProductStatusFilter
 }
 
 export async function fetchCategories(): Promise<Category[]> {
@@ -68,11 +80,33 @@ export async function fetchProducts(query: ProductQuery = {}): Promise<ProductPa
   if (query.sort) {
     params.set('sort', query.sort)
   }
+  if (query.status) {
+    params.set('status', query.status)
+  }
   const { data } = await apiClient.get<ProductPage>('/products', { params })
   return data
 }
 
 export async function fetchProduct(id: string | number): Promise<Product> {
   const { data } = await apiClient.get<Product>(`/products/${id}`)
+  return data
+}
+
+export async function createProduct(input: ProductInput): Promise<Product> {
+  const { data } = await apiClient.post<Product>('/products', input)
+  return data
+}
+
+export async function updateProduct(id: string | number, input: ProductInput): Promise<Product> {
+  const { data } = await apiClient.put<Product>(`/products/${id}`, input)
+  return data
+}
+
+export async function deactivateProduct(id: string | number): Promise<void> {
+  await apiClient.delete(`/products/${id}`)
+}
+
+export async function activateProduct(id: string | number): Promise<Product> {
+  const { data } = await apiClient.post<Product>(`/products/${id}/activate`)
   return data
 }

@@ -2,6 +2,12 @@ import { apiClient } from './client'
 
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED'
 
+export interface OrderCustomer {
+  id: number
+  name: string
+  email: string
+}
+
 export interface OrderItem {
   productId: number
   productName: string
@@ -14,6 +20,7 @@ export interface OrderItem {
 export interface Order {
   id: number
   status: OrderStatus
+  customer: OrderCustomer
   total: number
   createdAt: string
   updatedAt: string
@@ -23,6 +30,7 @@ export interface Order {
 export interface OrderSummary {
   id: number
   status: OrderStatus
+  customer: OrderCustomer
   total: number
   itemCount: number
   createdAt: string
@@ -44,6 +52,7 @@ export interface OrderLineInput {
 export interface OrdersQuery {
   page?: number
   size?: number
+  status?: OrderStatus
 }
 
 export async function createOrder(items: OrderLineInput[]): Promise<Order> {
@@ -52,12 +61,15 @@ export async function createOrder(items: OrderLineInput[]): Promise<Order> {
 }
 
 export async function fetchOrders(query: OrdersQuery = {}): Promise<OrderPage> {
-  const params: Record<string, number> = {}
+  const params: Record<string, number | string> = {}
   if (query.page !== undefined) {
     params.page = query.page
   }
   if (query.size !== undefined) {
     params.size = query.size
+  }
+  if (query.status !== undefined) {
+    params.status = query.status
   }
   const { data } = await apiClient.get<OrderPage>('/orders', { params })
   return data

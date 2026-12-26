@@ -46,22 +46,24 @@ public class OrderController {
         return ResponseEntity.created(location).body(created);
     }
 
-    @Operation(summary = "List the authenticated user's orders, newest first")
+    @Operation(summary = "List orders, newest first (customers see their own, admins see all)")
     @GetMapping
     public PageResponse<OrderSummaryResponse> list(
             Authentication authentication,
             @Parameter(description = "Zero-based page index")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Page size (1-50)")
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @Parameter(description = "Optional status filter: PENDING, CONFIRMED or CANCELLED")
+            @RequestParam(required = false) OrderStatus status
     ) {
-        return orderService.listOrders(authentication.getName(), page, size);
+        return orderService.listOrders(authentication.getName(), isAdmin(authentication), status, page, size);
     }
 
-    @Operation(summary = "Get one of the authenticated user's orders")
+    @Operation(summary = "Get an order (owner or admin)")
     @GetMapping("/{id}")
     public OrderResponse getById(Authentication authentication, @PathVariable Long id) {
-        return orderService.getOrder(authentication.getName(), id);
+        return orderService.getOrder(authentication.getName(), isAdmin(authentication), id);
     }
 
     @Operation(summary = "Confirm a PENDING order")
@@ -70,9 +72,14 @@ public class OrderController {
         return orderService.confirmOrder(authentication.getName(), id);
     }
 
-    @Operation(summary = "Cancel a PENDING order and release its reserved stock")
+    @Operation(summary = "Cancel a PENDING order and release its reserved stock (owner or admin)")
     @PostMapping("/{id}/cancel")
     public OrderResponse cancel(Authentication authentication, @PathVariable Long id) {
-        return orderService.cancelOrder(authentication.getName(), id);
+        return orderService.cancelOrder(authentication.getName(), isAdmin(authentication), id);
+    }
+
+    private static boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 }

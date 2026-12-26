@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,9 +39,11 @@ public class ProductController {
         this.productService = productService;
     }
 
-    @Operation(summary = "Search active products by name, category and price range")
+    @Operation(summary = "Search products by name, category, price range and status")
     @GetMapping
     public PageResponse<ProductSummaryResponse> search(
+            Authentication authentication,
+
             @Parameter(description = "Case-insensitive partial match on the product name")
             @RequestParam(required = false) String name,
 
@@ -60,15 +63,19 @@ public class ProductController {
             @RequestParam(defaultValue = "12") int size,
 
             @Parameter(description = "Sort as field,direction. Allowed fields: name, price, createdAt")
-            @RequestParam(defaultValue = "name,asc") String sort
+            @RequestParam(defaultValue = "name,asc") String sort,
+
+            @Parameter(description = "Status filter: active (default), inactive or all (last two require ADMIN)")
+            @RequestParam(required = false) String status
     ) {
-        return productService.search(name, category, minPrice, maxPrice, page, size, sort);
+        return productService.search(
+                name, category, minPrice, maxPrice, page, size, sort, status, isAdmin(authentication));
     }
 
-    @Operation(summary = "Get an active product by id")
+    @Operation(summary = "Get a product by id (inactive products require ADMIN)")
     @GetMapping("/{id}")
-    public ProductResponse getById(@PathVariable Long id) {
-        return productService.getById(id);
+    public ProductResponse getById(Authentication authentication, @PathVariable Long id) {
+        return productService.getById(id, isAdmin(authentication));
     }
 
     @Operation(summary = "Create a product")
@@ -96,5 +103,18 @@ public class ProductController {
     @PreAuthorize("hasRole('ADMIN')")
     public void delete(@PathVariable Long id) {
         productService.delete(id);
+    }
+
+    @Operation(summary = "Reactivate a previously deactivated product")
+    @PostMapping("/{id}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProductResponse activate(@PathVariable Long id) {
+        return productService.activate(id);
+    }
+
+    private static boolean isAdmin(Authentication authentication) {
+        return authentication != null
+                && authentication.getAuthorities().stream()
+                        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 }

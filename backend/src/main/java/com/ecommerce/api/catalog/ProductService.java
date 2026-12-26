@@ -10,11 +10,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -47,19 +49,43 @@ public class ProductService {
             int size,
             String sort
     ) {
+        return search(name, categories, minPrice, maxPrice, page, size, sort, null, false);
+    }
+
+    public PageResponse<ProductSummaryResponse> search(
+            String name,
+            List<String> categories,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            int page,
+            int size,
+            String sort,
+            String status,
+            boolean admin
+    ) {
         validatePagination(page, size);
         validatePriceRange(minPrice, maxPrice);
+        Boolean activeFilter = parseActiveFilter(status, admin);
         Pageable pageable = PageRequest.of(page, size, parseSort(sort));
 
         Page<Product> products = productRepository.findAll(
-                ProductSpecifications.activeMatches(normalize(name), normalizeCategories(categories), minPrice, maxPrice),
+                ProductSpecifications.matches(
+                        normalize(name), normalizeCategories(categories), minPrice, maxPrice, activeFilter),
                 pageable
         );
         return PageResponse.from(products, ProductSummaryResponse::from);
     }
 
     public ProductResponse getById(Long id) {
-        return ProductResponse.from(findActiveProduct(id));
+        return getById(id, false);
+    }
+
+    public ProductResponse getById(Long id, boolean admin) {
+        Product product = findProduct(id);
+        if (!product.isActive() && !admin) {
+            throw productNotFound(id);
+        }
+        return ProductResponse.from(product);
     }
 
     @Transactional
@@ -98,12 +124,11 @@ public class ProductService {
         productRepository.save(product);
     }
 
-    private Product findActiveProduct(Long id) {
+    @Transactional
+    public ProductResponse activate(Long id) {
         Product product = findProduct(id);
-        if (!product.isActive()) {
-            throw productNotFound(id);
-        }
-        return product;
+        product.activate();
+        return ProductResponse.from(productRepository.save(product));
     }
 
     private Product findProduct(Long id) {
@@ -118,6 +143,33 @@ public class ProductService {
 
     private static ResourceNotFoundException productNotFound(Long id) {
         return new ResourceNotFoundException("PRODUCT_NOT_FOUND", "Product %d was not found".formatted(id));
+    }
+
+    private static Boolean parseActiveFilter(String status, boolean admin) {
+        if (status == null || status.isBlank()) {
+            return Boolean.TRUE;
+        }
+        return switch (status.trim().toLowerCase(Locale.ROOT)) {
+            case "active" -> Boolean.TRUE;
+            case "inactive" -> {
+                requireAdmin(admin);
+                yield Boolean.FALSE;
+            }
+            case "all" -> {
+                requireAdmin(admin);
+                yield null;
+            }
+            default -> throw new BadRequestException(
+                    "INVALID_STATUS",
+                    "status must be one of: active, inactive, all"
+            );
+        };
+    }
+
+    private static void requireAdmin(boolean admin) {
+        if (!admin) {
+            throw new AccessDeniedException("Admin role is required to list inactive products");
+        }
     }
 
     private static void validatePagination(int page, int size) {
