@@ -62,8 +62,8 @@ export default function ProductDetailPage() {
   const dispatch = useAppDispatch()
 
   const [product, setProduct] = useState<Product | null>(null)
-  const [status, setStatus] = useState<LoadStatus>('loading')
-  const [notFound, setNotFound] = useState(false)
+  const [status, setStatus] = useState<LoadStatus>(id ? 'loading' : 'failed')
+  const [notFound, setNotFound] = useState(!id)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [quantity, setQuantity] = useState(1)
@@ -71,15 +71,10 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     if (!id) {
-      setNotFound(true)
-      setStatus('failed')
       return
     }
 
     let active = true
-    setStatus('loading')
-    setNotFound(false)
-    setError(null)
 
     fetchProduct(id)
       .then((data) => {
@@ -105,6 +100,13 @@ export default function ProductDetailPage() {
       active = false
     }
   }, [id, reloadKey])
+
+  const retry = () => {
+    setStatus('loading')
+    setNotFound(false)
+    setError(null)
+    setReloadKey((key) => key + 1)
+  }
 
   if (status === 'loading') {
     return <DetailSkeleton />
@@ -132,7 +134,7 @@ export default function ProductDetailPage() {
         <Alert
           severity="error"
           action={
-            <Button color="inherit" size="small" onClick={() => setReloadKey((key) => key + 1)}>
+            <Button color="inherit" size="small" onClick={retry}>
               Retry
             </Button>
           }

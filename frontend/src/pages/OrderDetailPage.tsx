@@ -47,8 +47,8 @@ export default function OrderDetailPage() {
   const placed = (location.state as OrderLocationState | null)?.placed === true
 
   const [order, setOrder] = useState<Order | null>(null)
-  const [status, setStatus] = useState<LoadStatus>('loading')
-  const [notFound, setNotFound] = useState(false)
+  const [status, setStatus] = useState<LoadStatus>(id ? 'loading' : 'failed')
+  const [notFound, setNotFound] = useState(!id)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [pendingAction, setPendingAction] = useState<ActionKind>(null)
@@ -56,15 +56,10 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     if (!id) {
-      setNotFound(true)
-      setStatus('failed')
       return
     }
 
     let active = true
-    setStatus('loading')
-    setNotFound(false)
-    setError(null)
 
     fetchOrder(id)
       .then((data) => {
@@ -89,6 +84,13 @@ export default function OrderDetailPage() {
       active = false
     }
   }, [id, reloadKey])
+
+  const retry = () => {
+    setStatus('loading')
+    setNotFound(false)
+    setError(null)
+    setReloadKey((key) => key + 1)
+  }
 
   const runAction = async (kind: Exclude<ActionKind, null>) => {
     if (!id) {
@@ -137,7 +139,7 @@ export default function OrderDetailPage() {
         <Alert
           severity="error"
           action={
-            <Button color="inherit" size="small" onClick={() => setReloadKey((key) => key + 1)}>
+            <Button color="inherit" size="small" onClick={retry}>
               Retry
             </Button>
           }

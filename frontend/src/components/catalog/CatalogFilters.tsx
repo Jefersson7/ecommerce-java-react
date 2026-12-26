@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Button,
   Checkbox,
@@ -50,13 +50,12 @@ export default function CatalogFilters({
   onPriceRangeChange,
   onClear,
 }: CatalogFiltersProps) {
-  const [priceRange, setPriceRange] = useState<[number, number]>(() =>
-    toSliderValue(minPrice, maxPrice),
-  )
-
-  useEffect(() => {
-    setPriceRange(toSliderValue(minPrice, maxPrice))
-  }, [minPrice, maxPrice])
+  const rangeKey = `${minPrice ?? ''}:${maxPrice ?? ''}`
+  const [draftRange, setDraftRange] = useState<{ key: string; value: [number, number] } | null>(null)
+  const priceRange =
+    draftRange && draftRange.key === rangeKey
+      ? draftRange.value
+      : toSliderValue(minPrice, maxPrice)
 
   return (
     <Paper variant="outlined" component="aside" aria-label="Product filters" sx={{ p: 2.5 }}>
@@ -100,7 +99,7 @@ export default function CatalogFilters({
           </Typography>
           <Slider
             value={priceRange}
-            onChange={(_event, value) => setPriceRange(value as [number, number])}
+            onChange={(_event, value) => setDraftRange({ key: rangeKey, value: value as [number, number] })}
             onChangeCommitted={(_event, value) => {
               const [nextMin, nextMax] = value as [number, number]
               onPriceRangeChange(
