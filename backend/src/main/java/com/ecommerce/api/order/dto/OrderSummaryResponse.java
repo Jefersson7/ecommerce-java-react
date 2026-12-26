@@ -9,6 +9,7 @@ import java.time.Instant;
 public record OrderSummaryResponse(
         Long id,
         OrderStatus status,
+        OrderCustomerResponse customer,
         BigDecimal total,
         long itemCount,
         Instant createdAt
@@ -18,6 +19,7 @@ public record OrderSummaryResponse(
         return new OrderSummaryResponse(
                 order.getId(),
                 order.getStatus(),
+                OrderCustomerResponse.from(order.getUser()),
                 order.getTotal(),
                 itemCount,
                 order.getCreatedAt()

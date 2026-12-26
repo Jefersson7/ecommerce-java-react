@@ -20,6 +20,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -238,6 +239,68 @@ class ProductServiceTest {
         when(productRepository.findById(99L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> productService.delete(99L));
+
+        assertEquals("PRODUCT_NOT_FOUND", ex.getCode());
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void searchAllowsAdminToFilterInactiveAndAllProducts() {
+        Pageable expectedPageable = PageRequest.of(0, 12, Sort.by(Sort.Direction.ASC, "name"));
+        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedPageable)))
+                .thenReturn(Page.empty());
+
+        productService.search(null, null, null, null, 0, 12, "name,asc", "inactive", true);
+        productService.search(null, null, null, null, 0, 12, "name,asc", "all", true);
+        productService.search(null, null, null, null, 0, 12, "name,asc", "active", false);
+
+        verify(productRepository, org.mockito.Mockito.times(3))
+                .findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedPageable));
+    }
+
+    @Test
+    void searchRejectsNonAdminStatusFiltersAndInvalidStatus() {
+        AccessDeniedException forbidden = assertThrows(AccessDeniedException.class,
+                () -> productService.search(null, null, null, null, 0, 12, "name,asc", "all", false));
+        assertEquals("Admin role is required to list inactive products", forbidden.getMessage());
+        assertThrows(AccessDeniedException.class,
+                () -> productService.search(null, null, null, null, 0, 12, "name,asc", "inactive", false));
+
+        assertBadRequest("INVALID_STATUS", () ->
+                productService.search(null, null, null, null, 0, 12, "name,asc", "deleted", true));
+        verifyNoInteractions(productRepository);
+    }
+
+    @Test
+    void getByIdAllowsAdminToSeeInactiveProduct() {
+        headphones.deactivate();
+        when(productRepository.findById(1L)).thenReturn(Optional.of(headphones));
+
+        ProductResponse response = productService.getById(1L, true);
+
+        assertEquals("Wireless Headphones", response.name());
+        assertFalse(response.active());
+    }
+
+    @Test
+    void activateReactivatesProduct() {
+        headphones.deactivate();
+        when(productRepository.findById(1L)).thenReturn(Optional.of(headphones));
+        when(productRepository.save(headphones)).thenReturn(headphones);
+
+        ProductResponse response = productService.activate(1L);
+
+        assertTrue(response.active());
+        assertTrue(headphones.isActive());
+        verify(productRepository).save(headphones);
+    }
+
+    @Test
+    void activateThrowsNotFoundWhenProductDoesNotExist() {
+        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                () -> productService.activate(99L));
 
         assertEquals("PRODUCT_NOT_FOUND", ex.getCode());
         verify(productRepository, never()).save(any());

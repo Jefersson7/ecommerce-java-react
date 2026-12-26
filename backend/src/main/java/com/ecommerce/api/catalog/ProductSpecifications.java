@@ -8,17 +8,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-
-
 final class ProductSpecifications {
 
     private ProductSpecifications() {
     }
 
-    static Specification<Product> activeMatches(String name, List<String> categories, BigDecimal minPrice, BigDecimal maxPrice) {
+    static Specification<Product> matches(
+            String name,
+            List<String> categories,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Boolean active
+    ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.isTrue(root.get("active")));
+            if (active != null) {
+                predicates.add(cb.equal(root.get("active"), active));
+            }
 
             if (name != null) {
                 String pattern = "%" + escapeLike(name.toLowerCase(Locale.ROOT)) + "%";

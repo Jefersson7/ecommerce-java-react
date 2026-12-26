@@ -42,7 +42,12 @@ describe('AppLayout authentication navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
     expect(await screen.findByRole('link', { name: 'Login' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
   it('hides the catalog search, cart and sign in link on auth pages', () => {
@@ -78,7 +83,7 @@ describe('AppLayout authentication navigation', () => {
     expect(cartLink).toHaveTextContent('2')
 
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
-    expect(await screen.findByRole('link', { name: 'Cart (2)' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'My Cart (2)' })).toBeInTheDocument()
   })
 
   it('shows the user and logs out from the header', async () => {
@@ -88,14 +93,55 @@ describe('AppLayout authentication navigation', () => {
 
     expect(screen.getByText('Administrator')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
-    expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Products' })).toHaveAttribute(
       'href',
-      '/orders',
+      '/admin/products',
     )
+    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute(
+      'href',
+      '/admin/orders',
+    )
+    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute(
+      'href',
+      '/admin/users',
+    )
+    expect(screen.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
+    expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
 
     await waitFor(() => expect(authApi.logoutUser).toHaveBeenCalledTimes(1))
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByText('Administrator')).not.toBeInTheDocument()
+  })
+
+  it('hides the admin drawer links from customers', async () => {
+    const customer = {
+      id: 1,
+      name: 'Jane Doe',
+      email: 'jane@example.com',
+      role: 'CUSTOMER' as const,
+    }
+    renderApp(<App />, { auth: { user: customer, status: 'authenticated' } })
+    await screen.findByText('Wireless Headphones')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute(
+      'href',
+      '/orders',
+    )
+    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+  })
+
+  it('hides the catalog search input on admin pages', async () => {
+    window.history.pushState({}, '', '/admin/products')
+    renderApp(<App />, { auth: { user: admin, status: 'authenticated' } })
+
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search')).not.toBeInTheDocument()
   })
 })

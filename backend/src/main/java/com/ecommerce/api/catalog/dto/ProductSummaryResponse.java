@@ -10,6 +10,7 @@ public record ProductSummaryResponse(
         BigDecimal price,
         String imageUrl,
         int stock,
+        boolean active,
         CategoryResponse category
 ) {
 
@@ -20,6 +21,7 @@ public record ProductSummaryResponse(
                 product.getPrice(),
                 product.getImageUrl(),
                 product.getStock(),
+                product.isActive(),
                 CategoryResponse.from(product.getCategory())
         );
     }

@@ -58,4 +58,13 @@ public abstract class User extends BaseEntity {
     public void deactivate() {
         this.active = false;
     }
+
+    public void activate() {
+        this.active = true;
+    }
+
+    public void updateProfile(String name, String email) {
+        this.name = name;
+        this.email = email;
+    }
 }

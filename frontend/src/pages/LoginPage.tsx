@@ -75,9 +75,6 @@ export default function LoginPage() {
             <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
               Sign in
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Access your account to continue.
-            </Typography>
           </Box>
 
           {submitError && <Alert severity="error">{submitError}</Alert>}

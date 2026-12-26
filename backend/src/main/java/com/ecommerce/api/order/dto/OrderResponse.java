@@ -10,6 +10,7 @@ import java.util.List;
 public record OrderResponse(
         Long id,
         OrderStatus status,
+        OrderCustomerResponse customer,
         BigDecimal total,
         Instant createdAt,
         Instant updatedAt,
@@ -20,6 +21,7 @@ public record OrderResponse(
         return new OrderResponse(
                 order.getId(),
                 order.getStatus(),
+                OrderCustomerResponse.from(order.getUser()),
                 order.getTotal(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
