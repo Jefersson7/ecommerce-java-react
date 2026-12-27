@@ -1,8 +1,8 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import * as ordersApi from '../api/orders'
-import { adminUser, pendingOrder } from '../test/fixtures'
+import { adminUser, makeOrdersPage, pendingOrder } from '../test/fixtures'
 import { renderApp } from '../test/utils'
 
 vi.mock('../api/auth', () => ({
@@ -28,6 +28,7 @@ describe('AdminOrderDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.history.pushState({}, '', '/admin/orders/101')
+    vi.mocked(ordersApi.fetchOrders).mockResolvedValue(makeOrdersPage([]))
   })
 
   it('renders customer, snapshot items and only the cancel action', async () => {
@@ -95,15 +96,14 @@ describe('AdminOrderDetailPage', () => {
     )
   })
 
-  it('shows an error and retries on unexpected failures', async () => {
-    fetchOrderMock
-      .mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
-      .mockResolvedValueOnce(pendingOrder)
+  it('shows a floating notification and redirects to the admin orders list on load failure', async () => {
+    fetchOrderMock.mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
     renderApp(<App />, adminState)
 
     expect(await screen.findByText(/Unable to reach the server/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { name: 'Order #101' })).toBeInTheDocument()
-    expect(fetchOrderMock).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/orders'))
+    expect(await screen.findByRole('heading', { name: 'No orders found' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(fetchOrderMock).toHaveBeenCalledTimes(1)
   })
 })

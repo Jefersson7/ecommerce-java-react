@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -13,7 +13,6 @@ import {
   Pagination,
   Paper,
   Skeleton,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -37,12 +36,13 @@ import {
   type UserPage,
   type UserSummary,
 } from '../api/users'
-import { useAppSelector } from '../store/hooks'
+import { showNotification } from '../features/notifications/notificationsSlice'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { formatDateTime } from '../utils/format'
 
 const PAGE_SIZE = 10
 
-type LoadStatus = 'loading' | 'succeeded' | 'failed'
+type LoadStatus = 'loading' | 'succeeded'
 type RoleFilter = Role | 'ALL'
 type ActiveFilter = 'all' | 'active' | 'inactive'
 
@@ -116,6 +116,8 @@ function UsersSkeleton() {
 }
 
 export default function AdminUsersPage() {
+  const dispatch = useAppDispatch()
+  const navigate = useNavigate()
   const currentUserId = useAppSelector((state) => state.auth.user?.id)
   const [searchText, setSearchText] = useState('')
   const [search, setSearch] = useState('')
@@ -124,17 +126,13 @@ export default function AdminUsersPage() {
   const [page, setPage] = useState(0)
   const [data, setData] = useState<UserPage | null>(null)
   const [status, setStatus] = useState<LoadStatus>('loading')
-  const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [confirmAction, setConfirmAction] = useState<UserAction | null>(null)
   const [acting, setActing] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null)
   const [editingUser, setEditingUser] = useState<UserSummary | null>(null)
   const [userForm, setUserForm] = useState<CreateUserForm>(EMPTY_CREATE_FORM)
   const [formErrors, setFormErrors] = useState<CreateUserErrors>({})
-  const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -154,22 +152,27 @@ export default function AdminUsersPage() {
         }
       })
       .catch((err: unknown) => {
-        if (activeRequest) {
-          setError(getErrorMessage(err, 'Unable to load users.'))
-          setStatus('failed')
+        if (!activeRequest) {
+          return
         }
+        dispatch(
+          showNotification({
+            severity: 'error',
+            message: getErrorMessage(err, 'Unable to load users.'),
+          }),
+        )
+        navigate('/', { replace: true })
       })
 
     return () => {
       activeRequest = false
     }
-  }, [search, role, active, page, reloadKey])
+  }, [dispatch, navigate, search, role, active, page, reloadKey])
 
   const hasActiveFilters = search !== '' || role !== 'ALL' || active !== 'all'
 
   const startLoading = () => {
     setStatus('loading')
-    setError(null)
   }
 
   const handleSearch = (event: FormEvent) => {
@@ -197,8 +200,6 @@ export default function AdminUsersPage() {
     setEditingUser(null)
     setUserForm(EMPTY_CREATE_FORM)
     setFormErrors({})
-    setFormError(null)
-    setActionError(null)
     setFormMode('create')
   }
 
@@ -211,8 +212,6 @@ export default function AdminUsersPage() {
       role: user.role,
     })
     setFormErrors({})
-    setFormError(null)
-    setActionError(null)
     setFormMode('edit')
   }
 
@@ -231,20 +230,25 @@ export default function AdminUsersPage() {
       return
     }
     setSaving(true)
-    setFormError(null)
     try {
       if (isCreate) {
         await createUser({ ...base, password: userForm.password } as CreateUserInput)
-        setSuccessMessage('User created')
+        dispatch(showNotification({ severity: 'success', message: 'User created' }))
       } else if (editingUser) {
         await updateUser(editingUser.id, base)
-        setSuccessMessage('User updated')
+        dispatch(showNotification({ severity: 'success', message: 'User updated' }))
       }
       setFormMode(null)
       setReloadKey((key) => key + 1)
     } catch (err: unknown) {
-      setFormError(
-        getErrorMessage(err, isCreate ? 'Unable to create the user.' : 'Unable to update the user.'),
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(
+            err,
+            isCreate ? 'Unable to create the user.' : 'Unable to update the user.',
+          ),
+        }),
       )
     } finally {
       setSaving(false)
@@ -257,7 +261,6 @@ export default function AdminUsersPage() {
     }
     const { user, kind } = confirmAction
     setActing(true)
-    setActionError(null)
     try {
       const updated = kind === 'deactivate' ? await deactivateUser(user.id) : await activateUser(user.id)
       setConfirmAction(null)
@@ -270,15 +273,23 @@ export default function AdminUsersPage() {
           content: current.content.map((item) => (item.id === updated.id ? updated : item)),
         }
       })
-      setSuccessMessage(kind === 'deactivate' ? 'User deactivated' : 'User activated')
+      dispatch(
+        showNotification({
+          severity: 'success',
+          message: kind === 'deactivate' ? 'User deactivated' : 'User activated',
+        }),
+      )
       setReloadKey((key) => key + 1)
     } catch (err: unknown) {
       setConfirmAction(null)
-      setActionError(
-        getErrorMessage(
-          err,
-          kind === 'deactivate' ? 'Unable to deactivate the user.' : 'Unable to activate the user.',
-        ),
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(
+            err,
+            kind === 'deactivate' ? 'Unable to deactivate the user.' : 'Unable to activate the user.',
+          ),
+        }),
       )
     } finally {
       setActing(false)
@@ -291,20 +302,11 @@ export default function AdminUsersPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
-        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-      >
-        <Box>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-            Users
-          </Typography>
-        </Box>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button variant="contained" onClick={openCreate}>
           New user
         </Button>
-      </Stack>
+      </Box>
 
       <Box
         component="form"
@@ -365,30 +367,6 @@ export default function AdminUsersPage() {
           </Button>
         )}
       </Box>
-
-      {actionError && <Alert severity="error">{actionError}</Alert>}
-
-      {status === 'failed' && (
-        <Alert
-          severity="error"
-          action={
-            <Button
-              color="inherit"
-              size="small"
-              variant="contained"
-              onClick={() => {
-                setStatus('loading')
-                setError(null)
-                setReloadKey((key) => key + 1)
-              }}
-            >
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load users.'}
-        </Alert>
-      )}
 
       {status === 'loading' && <UsersSkeleton />}
 
@@ -494,7 +472,6 @@ export default function AdminUsersPage() {
                 count={totalPages}
                 onChange={(_event, nextPage) => {
                   setStatus('loading')
-                  setError(null)
                   setPage(nextPage - 1)
                 }}
               />
@@ -508,7 +485,6 @@ export default function AdminUsersPage() {
         <Box component="form" onSubmit={handleSubmitUser} noValidate>
           <DialogContent>
             <Stack spacing={2}>
-              {formError && <Alert severity="error">{formError}</Alert>}
               <TextField
                 label="Name"
                 value={userForm.name}
@@ -602,13 +578,6 @@ export default function AdminUsersPage() {
           </Button>
         </DialogActions>
       </Dialog>
-
-      <Snackbar
-        open={successMessage !== null}
-        autoHideDuration={4000}
-        onClose={() => setSuccessMessage(null)}
-        message={successMessage}
-      />
     </Stack>
   )
 }

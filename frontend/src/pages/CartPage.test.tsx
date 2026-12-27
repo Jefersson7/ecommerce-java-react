@@ -86,7 +86,6 @@ describe('CartPage', () => {
     renderApp(<App />, cartState([{ ...headphonesItem, quantity: 2 }, toteBag]))
 
     expect(screen.getByRole('heading', { name: 'Shopping cart' })).toBeInTheDocument()
-    expect(screen.getByText('3 items in your cart')).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Wireless Headphones' })[0]).toHaveAttribute(
       'href',
       '/products/1',

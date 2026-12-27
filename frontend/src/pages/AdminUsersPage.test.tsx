@@ -1,14 +1,22 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import * as catalogApi from '../api/catalog'
 import * as usersApi from '../api/users'
 import {
   activeCustomer,
   adminUser,
   inactiveCustomer,
+  makePage,
   makeUsersPage,
 } from '../test/fixtures'
 import { renderApp } from '../test/utils'
+
+vi.mock('../api/catalog', () => ({
+  fetchCategories: vi.fn(),
+  fetchProducts: vi.fn(),
+  fetchProduct: vi.fn(),
+}))
 
 vi.mock('../api/auth', () => ({
   loginUser: vi.fn(),
@@ -45,6 +53,8 @@ describe('AdminUsersPage', () => {
     fetchUsersMock.mockResolvedValue(
       makeUsersPage([adminUser, activeCustomer, inactiveCustomer]),
     )
+    vi.mocked(catalogApi.fetchCategories).mockResolvedValue([])
+    vi.mocked(catalogApi.fetchProducts).mockResolvedValue(makePage([]))
   })
 
   it('shows a loading skeleton while users load', () => {
@@ -245,9 +255,8 @@ describe('AdminUsersPage', () => {
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
 
-    expect(
-      await within(dialog).findByText('An account with this email already exists'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('An account with this email already exists')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
   })
 
@@ -270,9 +279,8 @@ describe('AdminUsersPage', () => {
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create user' }))
 
-    expect(
-      await within(dialog).findByText('An account with this email already exists'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('An account with this email already exists')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create user' })).toBeEnabled()
   })
 
@@ -310,19 +318,18 @@ describe('AdminUsersPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows an error, retries and renders the empty state', async () => {
-    fetchUsersMock
-      .mockRejectedValueOnce({
-        isAxiosError: true,
-        response: { status: 500, data: { detail: 'Users unavailable' } },
-      })
-      .mockResolvedValueOnce(makeUsersPage([]))
+  it('shows a notification and redirects to the catalog when loading fails', async () => {
+    fetchUsersMock.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 500, data: { detail: 'Users unavailable' } },
+    })
     renderApp(<App />, adminState)
 
     expect(await screen.findByText('Users unavailable')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { name: 'No users found' })).toBeInTheDocument()
-    expect(fetchUsersMock).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(fetchUsersMock).toHaveBeenCalledTimes(1)
   })
 
   it('paginates through users', async () => {

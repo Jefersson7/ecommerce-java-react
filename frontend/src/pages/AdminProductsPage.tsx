@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -14,7 +13,6 @@ import {
   Pagination,
   Paper,
   Skeleton,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -41,6 +39,7 @@ import {
 import { getErrorMessage } from '../api/errors'
 import ProductImage from '../components/catalog/ProductImage'
 import { loadProducts } from '../features/catalog/catalogSlice'
+import { showNotification } from '../features/notifications/notificationsSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { formatPrice } from '../utils/format'
 
@@ -137,7 +136,8 @@ function validateForm(form: ProductFormValues, categories: Category[]): { errors
 
 export default function AdminProductsPage() {
   const dispatch = useAppDispatch()
-  const { items, totalElements, totalPages, status, error } = useAppSelector((state) => state.catalog)
+  const navigate = useNavigate()
+  const { items, totalElements, totalPages, status } = useAppSelector((state) => state.catalog)
   const [searchParams, setSearchParams] = useSearchParams()
   const filterStatus = parseStatus(searchParams.get('status'))
   const page = parsePage(searchParams.get('page'))
@@ -160,17 +160,31 @@ export default function AdminProductsPage() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [form, setForm] = useState<ProductFormValues>(EMPTY_FORM)
   const [formErrors, setFormErrors] = useState<FormErrors>({})
-  const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loadingEditId, setLoadingEditId] = useState<number | null>(null)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [acting, setActing] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   useEffect(() => {
+    let active = true
     dispatch(loadProducts(query))
-  }, [dispatch, query])
+      .unwrap()
+      .catch((message: unknown) => {
+        if (!active) {
+          return
+        }
+        dispatch(
+          showNotification({
+            severity: 'error',
+            message: typeof message === 'string' ? message : 'Unable to load products.',
+          }),
+        )
+        navigate('/', { replace: true })
+      })
+    return () => {
+      active = false
+    }
+  }, [dispatch, navigate, query])
 
   useEffect(() => {
     let active = true
@@ -235,23 +249,24 @@ export default function AdminProductsPage() {
     setEditingProduct(null)
     setForm(EMPTY_FORM)
     setFormErrors({})
-    setFormError(null)
-    setActionError(null)
     setDialogOpen(true)
   }
 
   const openEdit = async (product: ProductSummary) => {
     setLoadingEditId(product.id)
-    setActionError(null)
     try {
       const detail = await fetchProduct(product.id)
       setEditingProduct(detail)
       setForm(productToForm(detail))
       setFormErrors({})
-      setFormError(null)
       setDialogOpen(true)
     } catch (err: unknown) {
-      setActionError(getErrorMessage(err, 'Unable to load the product.'))
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(err, 'Unable to load the product.'),
+        }),
+      )
     } finally {
       setLoadingEditId(null)
     }
@@ -271,19 +286,23 @@ export default function AdminProductsPage() {
       return
     }
     setSaving(true)
-    setFormError(null)
     try {
       if (editingProduct) {
         await updateProduct(editingProduct.id, input)
-        setSuccessMessage('Product updated')
+        dispatch(showNotification({ severity: 'success', message: 'Product updated' }))
       } else {
         await createProduct(input)
-        setSuccessMessage('Product created')
+        dispatch(showNotification({ severity: 'success', message: 'Product created' }))
       }
       setDialogOpen(false)
       dispatch(loadProducts(query))
     } catch (err: unknown) {
-      setFormError(getErrorMessage(err, 'Unable to save the product.'))
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(err, 'Unable to save the product.'),
+        }),
+      )
     } finally {
       setSaving(false)
     }
@@ -295,20 +314,24 @@ export default function AdminProductsPage() {
     }
     const { product, kind } = confirmAction
     setActing(true)
-    setActionError(null)
     try {
       if (kind === 'deactivate') {
         await deactivateProduct(product.id)
-        setSuccessMessage('Product deactivated')
+        dispatch(showNotification({ severity: 'success', message: 'Product deactivated' }))
       } else {
         await activateProduct(product.id)
-        setSuccessMessage('Product activated')
+        dispatch(showNotification({ severity: 'success', message: 'Product activated' }))
       }
       setConfirmAction(null)
       dispatch(loadProducts(query))
     } catch (err: unknown) {
       setConfirmAction(null)
-      setActionError(getErrorMessage(err, 'Unable to update the product.'))
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(err, 'Unable to update the product.'),
+        }),
+      )
     } finally {
       setActing(false)
     }
@@ -319,20 +342,11 @@ export default function AdminProductsPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
-        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-      >
-        <Box>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-            Products
-          </Typography>
-        </Box>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button variant="contained" onClick={openCreate}>
           New product
         </Button>
-      </Stack>
+      </Box>
 
       <Box
         component="form"
@@ -367,21 +381,6 @@ export default function AdminProductsPage() {
           </Button>
         )}
       </Box>
-
-      {actionError && <Alert severity="error">{actionError}</Alert>}
-
-      {status === 'failed' && (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" variant="contained" onClick={() => dispatch(loadProducts(query))}>
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load products.'}
-        </Alert>
-      )}
 
       {isLoading && (
         <Stack spacing={2} aria-busy="true" aria-label="Loading products">
@@ -513,7 +512,6 @@ export default function AdminProductsPage() {
         <Box component="form" onSubmit={handleSubmit} noValidate>
           <DialogContent>
             <Stack spacing={2}>
-              {formError && <Alert severity="error">{formError}</Alert>}
               <TextField
                 label="Name"
                 value={form.name}
@@ -618,12 +616,6 @@ export default function AdminProductsPage() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={successMessage !== null}
-        autoHideDuration={4000}
-        onClose={() => setSuccessMessage(null)}
-        message={successMessage}
-      />
     </Stack>
   )
 }

@@ -1,8 +1,8 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import * as catalogApi from '../api/catalog'
-import { headphonesDetail } from '../test/fixtures'
+import { headphonesDetail, makePage } from '../test/fixtures'
 import { renderApp } from '../test/utils'
 
 vi.mock('../api/catalog', () => ({
@@ -17,6 +17,8 @@ describe('ProductDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.history.pushState({}, '', '/products/7')
+    vi.mocked(catalogApi.fetchCategories).mockResolvedValue([])
+    vi.mocked(catalogApi.fetchProducts).mockResolvedValue(makePage([]))
   })
 
   it('renders the product detail', async () => {
@@ -52,17 +54,16 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Back to catalog' })).toHaveAttribute('href', '/')
   })
 
-  it('shows an error and retries on unexpected failures', async () => {
-    fetchProductMock
-      .mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
-      .mockResolvedValueOnce({ ...headphonesDetail, id: 7 })
+  it('shows a floating notification and redirects to the catalog on load failure', async () => {
+    fetchProductMock.mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
 
     renderApp(<App />)
 
     expect(await screen.findByText(/Unable to reach the server/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { name: 'Wireless Headphones' })).toBeInTheDocument()
-    expect(fetchProductMock).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(fetchProductMock).toHaveBeenCalledTimes(1)
   })
 
   it('adds the product to the cart with the selected quantity', async () => {

@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react'
-import { Link as RouterLink, useSearchParams } from 'react-router-dom'
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -14,6 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import type { OrderStatus } from '../api/orders'
+import { showNotification } from '../features/notifications/notificationsSlice'
 import { ORDER_STATUS_META } from '../features/orders/orderStatus'
 import { loadOrders } from '../features/orders/ordersSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -53,7 +53,8 @@ function OrdersSkeleton() {
 
 export default function AdminOrdersPage() {
   const dispatch = useAppDispatch()
-  const { items, totalElements, totalPages, status: loadStatus, error } = useAppSelector(
+  const navigate = useNavigate()
+  const { items, totalElements, totalPages, status: loadStatus } = useAppSelector(
     (state) => state.orders,
   )
   const [searchParams, setSearchParams] = useSearchParams()
@@ -70,8 +71,25 @@ export default function AdminOrdersPage() {
   )
 
   useEffect(() => {
+    let active = true
     dispatch(loadOrders(query))
-  }, [dispatch, query])
+      .unwrap()
+      .catch((message: unknown) => {
+        if (!active) {
+          return
+        }
+        dispatch(
+          showNotification({
+            severity: 'error',
+            message: typeof message === 'string' ? message : 'Unable to load orders.',
+          }),
+        )
+        navigate('/', { replace: true })
+      })
+    return () => {
+      active = false
+    }
+  }, [dispatch, navigate, query])
 
   const updateParams = (updates: { status?: OrderStatus | 'ALL'; page?: number }) => {
     setSearchParams(
@@ -102,12 +120,6 @@ export default function AdminOrdersPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-          Orders
-        </Typography>
-      </Box>
-
       <TextField
         select
         label="Status"
@@ -121,19 +133,6 @@ export default function AdminOrdersPage() {
         <MenuItem value="CONFIRMED">Confirmed</MenuItem>
         <MenuItem value="CANCELLED">Cancelled</MenuItem>
       </TextField>
-
-      {loadStatus === 'failed' && (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" variant="contained" onClick={() => dispatch(loadOrders(query))}>
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load orders.'}
-        </Alert>
-      )}
 
       {isLoading && <OrdersSkeleton />}
 

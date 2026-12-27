@@ -22,7 +22,7 @@ describe('App', () => {
   it('renders the layout and loads the product catalog', async () => {
     renderApp(<App />)
 
-    expect(screen.getByRole('link', { name: 'E-Commerce' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Filters' })).toBeInTheDocument()
     expect(await screen.findByText('Wireless Headphones')).toBeInTheDocument()
   })

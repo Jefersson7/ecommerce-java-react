@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Link as RouterLink, useLocation, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -21,8 +20,11 @@ import {
 } from '../api/orders'
 import { getErrorMessage, isNotFoundError } from '../api/errors'
 import ProductImage from '../components/catalog/ProductImage'
+import { showNotification } from '../features/notifications/notificationsSlice'
+import { useAppDispatch } from '../store/hooks'
 import { ORDER_STATUS_META } from '../features/orders/orderStatus'
 import { formatDateTime, formatPrice } from '../utils/format'
+import BackButton from '../components/BackButton'
 
 type LoadStatus = 'loading' | 'succeeded' | 'failed'
 type ActionKind = 'confirm' | 'cancel' | null
@@ -44,15 +46,15 @@ function OrderDetailSkeleton() {
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>()
   const location = useLocation()
+  const navigate = useNavigate()
+  const dispatch = useAppDispatch()
   const placed = (location.state as OrderLocationState | null)?.placed === true
 
   const [order, setOrder] = useState<Order | null>(null)
   const [status, setStatus] = useState<LoadStatus>(id ? 'loading' : 'failed')
   const [notFound, setNotFound] = useState(!id)
-  const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const [pendingAction, setPendingAction] = useState<ActionKind>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const placedNotified = useRef(false)
 
   useEffect(() => {
     if (!id) {
@@ -72,41 +74,60 @@ export default function OrderDetailPage() {
         if (!active) {
           return
         }
-        if (isNotFoundError(err)) {
-          setNotFound(true)
-        } else {
-          setError(getErrorMessage(err, 'Unable to load this order.'))
+        if (!isNotFoundError(err)) {
+          dispatch(
+            showNotification({
+              message: getErrorMessage(err, 'Unable to load this order.'),
+              severity: 'error',
+            }),
+          )
+          navigate('/orders', { replace: true })
+          return
         }
+        setNotFound(true)
         setStatus('failed')
       })
 
     return () => {
       active = false
     }
-  }, [id, reloadKey])
+  }, [dispatch, id, navigate])
 
-  const retry = () => {
-    setStatus('loading')
-    setNotFound(false)
-    setError(null)
-    setReloadKey((key) => key + 1)
-  }
+  useEffect(() => {
+    if (placed && !placedNotified.current) {
+      placedNotified.current = true
+      dispatch(
+        showNotification({
+          message: 'Order placed successfully',
+          severity: 'success',
+        }),
+      )
+    }
+  }, [dispatch, placed])
 
   const runAction = async (kind: Exclude<ActionKind, null>) => {
     if (!id) {
       return
     }
     setPendingAction(kind)
-    setActionError(null)
     try {
       const updated = kind === 'confirm' ? await confirmOrder(id) : await cancelOrder(id)
       setOrder(updated)
+      dispatch(
+        showNotification({
+          message: kind === 'confirm' ? 'Order confirmed' : 'Order cancelled',
+          severity: 'success',
+        }),
+      )
     } catch (err: unknown) {
-      setActionError(
-        getErrorMessage(
-          err,
-          kind === 'confirm' ? 'Unable to confirm the order.' : 'Unable to cancel the order.',
-        ),
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(
+            err,
+            kind === 'confirm' ? 'Unable to confirm the order.' : 'Unable to cancel the order.',
+          ),
+        }),
       )
     } finally {
       setPendingAction(null)
@@ -120,7 +141,7 @@ export default function OrderDetailPage() {
   if (status === 'failed' && notFound) {
     return (
       <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
           Order not found
         </Typography>
         <Typography color="text.secondary">
@@ -133,24 +154,8 @@ export default function OrderDetailPage() {
     )
   }
 
-  if (status === 'failed' || !order) {
-    return (
-      <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" onClick={retry}>
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load this order.'}
-        </Alert>
-        <Button component={RouterLink} to="/orders" startIcon={<ArrowBackIcon />}>
-          Back to orders
-        </Button>
-      </Stack>
-    )
+  if (!order) {
+    return null
   }
 
   const meta = ORDER_STATUS_META[order.status]
@@ -159,13 +164,8 @@ export default function OrderDetailPage() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Button component={RouterLink} to="/orders" startIcon={<ArrowBackIcon />}>
-          Back to orders
-        </Button>
+        <BackButton to="/orders">Back to orders</BackButton>
       </Box>
-
-      {placed && <Alert severity="success">Order placed successfully</Alert>}
-      {actionError && <Alert severity="error">{actionError}</Alert>}
 
       <Paper variant="outlined" sx={{ p: 2.5 }}>
         <Stack
@@ -174,7 +174,7 @@ export default function OrderDetailPage() {
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
           <Box>
-            <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+            <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
               Order #{order.id}
             </Typography>
             <Typography variant="body2" color="text.secondary">

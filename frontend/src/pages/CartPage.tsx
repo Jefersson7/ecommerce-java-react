@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
@@ -28,6 +27,7 @@ import {
   selectCartSubtotal,
   setQuantity,
 } from '../features/cart/cartSlice'
+import { showNotification } from '../features/notifications/notificationsSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { formatPrice } from '../utils/format'
 
@@ -40,14 +40,12 @@ export default function CartPage() {
   const authStatus = useAppSelector((state) => state.auth.status)
   const isAuthenticated = authStatus === 'authenticated'
   const [placing, setPlacing] = useState(false)
-  const [checkoutError, setCheckoutError] = useState<string | null>(null)
 
   const handlePlaceOrder = async () => {
     if (!isAuthenticated) {
       return
     }
     setPlacing(true)
-    setCheckoutError(null)
     try {
       const order = await createOrder(
         items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
@@ -55,7 +53,12 @@ export default function CartPage() {
       dispatch(clearCart())
       navigate(`/orders/${order.id}`, { replace: true, state: { placed: true } })
     } catch (error) {
-      setCheckoutError(getErrorMessage(error, 'Unable to place the order. Please try again.'))
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(error, 'Unable to place the order. Please try again.'),
+        }),
+      )
     } finally {
       setPlacing(false)
     }
@@ -65,7 +68,7 @@ export default function CartPage() {
     return (
       <Stack spacing={2} sx={{ py: 8, alignItems: 'center', textAlign: 'center' }}>
         <ShoppingCartOutlinedIcon sx={{ fontSize: 64, color: 'text.secondary' }} />
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>
           Your cart is empty
         </Typography>
         <Typography color="text.secondary">
@@ -80,15 +83,6 @@ export default function CartPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-          Shopping cart
-        </Typography>
-        <Typography color="text.secondary">
-          {count} {count === 1 ? 'item' : 'items'} in your cart
-        </Typography>
-      </Box>
-
       <Box
         sx={{
           display: 'grid',
@@ -220,7 +214,6 @@ export default function CartPage() {
                 {formatPrice(subtotal)}
               </Typography>
             </Box>
-            {checkoutError && <Alert severity="error">{checkoutError}</Alert>}
             {isAuthenticated ? (
               <Button
                 variant="contained"

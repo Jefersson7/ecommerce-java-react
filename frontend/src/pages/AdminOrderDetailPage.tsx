@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link as RouterLink, useParams } from 'react-router-dom'
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -16,8 +15,11 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { cancelOrder, fetchOrder, type Order } from '../api/orders'
 import { getErrorMessage, isNotFoundError } from '../api/errors'
 import ProductImage from '../components/catalog/ProductImage'
+import { showNotification } from '../features/notifications/notificationsSlice'
+import { useAppDispatch } from '../store/hooks'
 import { ORDER_STATUS_META } from '../features/orders/orderStatus'
 import { formatDateTime, formatPrice } from '../utils/format'
+import BackButton from '../components/BackButton'
 
 type LoadStatus = 'loading' | 'succeeded' | 'failed'
 
@@ -33,14 +35,12 @@ function AdminOrderDetailSkeleton() {
 
 export default function AdminOrderDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const dispatch = useAppDispatch()
   const [order, setOrder] = useState<Order | null>(null)
   const [status, setStatus] = useState<LoadStatus>(id ? 'loading' : 'failed')
   const [notFound, setNotFound] = useState(!id)
-  const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const [cancelling, setCancelling] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [cancelledNotice, setCancelledNotice] = useState(false)
 
   useEffect(() => {
     if (!id) {
@@ -60,39 +60,46 @@ export default function AdminOrderDetailPage() {
         if (!active) {
           return
         }
-        if (isNotFoundError(err)) {
-          setNotFound(true)
-        } else {
-          setError(getErrorMessage(err, 'Unable to load this order.'))
+        if (!isNotFoundError(err)) {
+          dispatch(
+            showNotification({
+              message: getErrorMessage(err, 'Unable to load this order.'),
+              severity: 'error',
+            }),
+          )
+          navigate('/admin/orders', { replace: true })
+          return
         }
+        setNotFound(true)
         setStatus('failed')
       })
 
     return () => {
       active = false
     }
-  }, [id, reloadKey])
-
-  const retry = () => {
-    setStatus('loading')
-    setNotFound(false)
-    setError(null)
-    setReloadKey((key) => key + 1)
-  }
+  }, [dispatch, id, navigate])
 
   const handleCancel = async () => {
     if (!id) {
       return
     }
     setCancelling(true)
-    setActionError(null)
-    setCancelledNotice(false)
     try {
       const updated = await cancelOrder(id)
       setOrder(updated)
-      setCancelledNotice(true)
+      dispatch(
+        showNotification({
+          message: 'Order cancelled and stock restored',
+          severity: 'success',
+        }),
+      )
     } catch (err: unknown) {
-      setActionError(getErrorMessage(err, 'Unable to cancel the order.'))
+      dispatch(
+        showNotification({
+          severity: 'error',
+          message: getErrorMessage(err, 'Unable to cancel the order.'),
+        }),
+      )
     } finally {
       setCancelling(false)
     }
@@ -105,7 +112,7 @@ export default function AdminOrderDetailPage() {
   if (status === 'failed' && notFound) {
     return (
       <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
           Order not found
         </Typography>
         <Typography color="text.secondary">The order you are looking for does not exist.</Typography>
@@ -116,24 +123,8 @@ export default function AdminOrderDetailPage() {
     )
   }
 
-  if (status === 'failed' || !order) {
-    return (
-      <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" variant="contained" onClick={retry}>
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load this order.'}
-        </Alert>
-        <Button component={RouterLink} to="/admin/orders" variant="contained" startIcon={<ArrowBackIcon />}>
-          Back to orders
-        </Button>
-      </Stack>
-    )
+  if (!order) {
+    return null
   }
 
   const meta = ORDER_STATUS_META[order.status]
@@ -142,19 +133,8 @@ export default function AdminOrderDetailPage() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Button
-          component={RouterLink}
-          to="/admin/orders"
-          variant="contained"
-          color="inherit"
-          startIcon={<ArrowBackIcon />}
-        >
-          Back to orders
-        </Button>
+        <BackButton to="/admin/orders">Back to orders</BackButton>
       </Box>
-
-      {cancelledNotice && <Alert severity="success">Order cancelled and stock restored</Alert>}
-      {actionError && <Alert severity="error">{actionError}</Alert>}
 
       <Paper variant="outlined" sx={{ p: 2.5 }}>
         <Stack
@@ -163,7 +143,7 @@ export default function AdminOrderDetailPage() {
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
           <Box>
-            <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+            <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
               Order #{order.id}
             </Typography>
             <Typography variant="body2" color="text.secondary">

@@ -135,6 +135,7 @@ describe('RegisterPage', () => {
       email: 'jane@example.com',
       password: 'Password123!',
     })
-    expect(await screen.findByText('Jane Doe')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   })
 })
