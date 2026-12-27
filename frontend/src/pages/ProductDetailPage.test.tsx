@@ -80,8 +80,19 @@ describe('ProductDetailPage', () => {
     expect(store.getState().cart.items).toEqual([
       expect.objectContaining({ productId: 7, name: 'Wireless Headphones', quantity: 3 }),
     ])
-    expect(await screen.findByText('Added to cart')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View cart' })).toHaveAttribute('href', '/cart')
+    expect(store.getState().notifications).toMatchObject({
+      message: 'Added to cart',
+      severity: 'success',
+      action: { label: 'View cart', to: '/cart' },
+    })
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Added to cart')
+    const viewCart = screen.getByRole('link', { name: 'View cart' })
+    expect(viewCart).toHaveAttribute('href', '/cart')
+
+    fireEvent.click(viewCart)
+    await waitFor(() => expect(window.location.pathname).toBe('/cart'))
+    expect(store.getState().notifications.message).toBeNull()
   })
 
   it('does not allow adding an out-of-stock product', async () => {
