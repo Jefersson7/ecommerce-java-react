@@ -8,7 +8,6 @@ import {
   IconButton,
   Paper,
   Skeleton,
-  Snackbar,
   Stack,
   Typography,
 } from '@mui/material'
@@ -67,7 +66,6 @@ export default function ProductDetailPage() {
   const [status, setStatus] = useState<LoadStatus>(id ? 'loading' : 'failed')
   const [notFound, setNotFound] = useState(!id)
   const [quantity, setQuantity] = useState(1)
-  const [addedOpen, setAddedOpen] = useState(false)
 
   useEffect(() => {
     if (!id) {
@@ -133,7 +131,13 @@ export default function ProductDetailPage() {
 
   const handleAddToCart = () => {
     dispatch(addItem({ product, quantity }))
-    setAddedOpen(true)
+    dispatch(
+      showNotification({
+        severity: 'success',
+        message: 'Added to cart',
+        action: { label: 'View cart', to: '/cart' },
+      }),
+    )
   }
 
   return (
@@ -212,18 +216,6 @@ export default function ProductDetailPage() {
           </Typography>
         </Stack>
       </Box>
-
-      <Snackbar
-        open={addedOpen}
-        autoHideDuration={3000}
-        onClose={() => setAddedOpen(false)}
-        message="Added to cart"
-        action={
-          <Button color="inherit" size="small" component={RouterLink} to="/cart">
-            View cart
-          </Button>
-        }
-      />
     </Stack>
   )
 }
