@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link as RouterLink, useLocation, useParams } from 'react-router-dom'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -14,15 +13,17 @@ import {
   Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart'
 import RemoveIcon from '@mui/icons-material/Remove'
 import { fetchProduct, type Product } from '../api/catalog'
 import { getErrorMessage, isNotFoundError } from '../api/errors'
 import ProductImage from '../components/catalog/ProductImage'
 import { addItem } from '../features/cart/cartSlice'
+import { showNotification } from '../features/notifications/notificationsSlice'
 import { useAppDispatch } from '../store/hooks'
 import { formatPrice } from '../utils/format'
+import BackButton from '../components/BackButton'
 
 type LoadStatus = 'loading' | 'succeeded' | 'failed'
 
@@ -60,12 +61,11 @@ export default function ProductDetailPage() {
   const location = useLocation()
   const from = (location.state as ProductLocationState | null)?.from ?? '/'
   const dispatch = useAppDispatch()
+  const navigate = useNavigate()
 
   const [product, setProduct] = useState<Product | null>(null)
   const [status, setStatus] = useState<LoadStatus>(id ? 'loading' : 'failed')
   const [notFound, setNotFound] = useState(!id)
-  const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [addedOpen, setAddedOpen] = useState(false)
 
@@ -88,25 +88,24 @@ export default function ProductDetailPage() {
         if (!active) {
           return
         }
-        if (isNotFoundError(err)) {
-          setNotFound(true)
-        } else {
-          setError(getErrorMessage(err, 'Unable to load this product.'))
+        if (!isNotFoundError(err)) {
+          dispatch(
+            showNotification({
+              message: getErrorMessage(err, 'Unable to load this product.'),
+              severity: 'error',
+            }),
+          )
+          navigate('/', { replace: true })
+          return
         }
+        setNotFound(true)
         setStatus('failed')
       })
 
     return () => {
       active = false
     }
-  }, [id, reloadKey])
-
-  const retry = () => {
-    setStatus('loading')
-    setNotFound(false)
-    setError(null)
-    setReloadKey((key) => key + 1)
-  }
+  }, [dispatch, id, navigate])
 
   if (status === 'loading') {
     return <DetailSkeleton />
@@ -115,7 +114,7 @@ export default function ProductDetailPage() {
   if (status === 'failed' && notFound) {
     return (
       <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
           Product not found
         </Typography>
         <Typography color="text.secondary">
@@ -128,24 +127,8 @@ export default function ProductDetailPage() {
     )
   }
 
-  if (status === 'failed' || !product) {
-    return (
-      <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" onClick={retry}>
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load this product.'}
-        </Alert>
-        <Button component={RouterLink} to={from} startIcon={<ArrowBackIcon />}>
-          Back to catalog
-        </Button>
-      </Stack>
-    )
+  if (!product) {
+    return null
   }
 
   const handleAddToCart = () => {
@@ -156,9 +139,7 @@ export default function ProductDetailPage() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Button component={RouterLink} to={from} startIcon={<ArrowBackIcon />}>
-          Back to catalog
-        </Button>
+        <BackButton to={from}>Back to catalog</BackButton>
       </Box>
 
       <Box
@@ -177,7 +158,7 @@ export default function ProductDetailPage() {
           <Typography variant="overline" color="text.secondary">
             {product.category.name}
           </Typography>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+          <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
             {product.name}
           </Typography>
           <Typography variant="h5" component="p" color="primary.main" sx={{ fontWeight: 700 }}>

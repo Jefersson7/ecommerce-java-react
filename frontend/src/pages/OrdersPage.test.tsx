@@ -1,13 +1,21 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import * as catalogApi from '../api/catalog'
 import * as ordersApi from '../api/orders'
 import {
   confirmedOrderSummary,
   makeOrdersPage,
+  makePage,
   pendingOrderSummary,
 } from '../test/fixtures'
 import { renderApp } from '../test/utils'
+
+vi.mock('../api/catalog', () => ({
+  fetchCategories: vi.fn(),
+  fetchProducts: vi.fn(),
+  fetchProduct: vi.fn(),
+}))
 
 vi.mock('../api/auth', () => ({
   loginUser: vi.fn(),
@@ -39,6 +47,8 @@ describe('OrdersPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.history.pushState({}, '', '/orders')
+    vi.mocked(catalogApi.fetchCategories).mockResolvedValue([])
+    vi.mocked(catalogApi.fetchProducts).mockResolvedValue(makePage([]))
   })
 
   it('redirects guests to the login page', async () => {
@@ -81,20 +91,19 @@ describe('OrdersPage', () => {
     expect(screen.getByRole('link', { name: /Back to catalog/i })).toHaveAttribute('href', '/')
   })
 
-  it('shows an error and retries', async () => {
-    fetchOrdersMock
-      .mockRejectedValueOnce({
-        isAxiosError: true,
-        response: { status: 500, data: { detail: 'Database is unavailable' } },
-      })
-      .mockResolvedValueOnce(makeOrdersPage([pendingOrderSummary]))
+  it('shows a floating notification and redirects to the catalog when loading fails', async () => {
+    fetchOrdersMock.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 500, data: { detail: 'Database is unavailable' } },
+    })
 
     renderApp(<App />, authenticated)
 
     expect(await screen.findByText('Database is unavailable')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { name: 'Order #101' })).toBeInTheDocument()
-    expect(fetchOrdersMock).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(fetchOrdersMock).toHaveBeenCalledTimes(1)
   })
 
   it('paginates through the order history using the URL', async () => {

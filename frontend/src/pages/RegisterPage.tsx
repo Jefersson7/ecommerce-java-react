@@ -89,12 +89,6 @@ export default function RegisterPage() {
     <Box sx={{ display: 'flex', justifyContent: 'center', py: { xs: 2, sm: 4 } }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, width: '100%', maxWidth: 420 }}>
         <Stack spacing={2.5}>
-          <Box>
-            <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-              Create account
-            </Typography>
-          </Box>
-
           {submitError && <Alert severity="error">{submitError}</Alert>}
 
           <Box component="form" onSubmit={handleSubmit} noValidate>

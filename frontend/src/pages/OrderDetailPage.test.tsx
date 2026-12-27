@@ -1,8 +1,8 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import * as ordersApi from '../api/orders'
-import { pendingOrder } from '../test/fixtures'
+import { makeOrdersPage, pendingOrder } from '../test/fixtures'
 import { renderApp } from '../test/utils'
 
 vi.mock('../api/auth', () => ({
@@ -37,6 +37,7 @@ describe('OrderDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.history.pushState({}, '', '/orders/101')
+    vi.mocked(ordersApi.fetchOrders).mockResolvedValue(makeOrdersPage([]))
   })
 
   it('renders the order detail with items, totals and pending actions', async () => {
@@ -69,6 +70,7 @@ describe('OrderDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm order' }))
 
     expect(await screen.findByText('Confirmed')).toBeInTheDocument()
+    expect(await screen.findByText('Order confirmed')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm order' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument()
     expect(confirmOrderMock).toHaveBeenCalledWith('101')
@@ -84,6 +86,7 @@ describe('OrderDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }))
 
     expect(await screen.findByText('Cancelled')).toBeInTheDocument()
+    expect(await screen.findByText('Order cancelled')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm order' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument()
     expect(cancelOrderMock).toHaveBeenCalledWith('101')
@@ -118,17 +121,16 @@ describe('OrderDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/orders')
   })
 
-  it('shows an error and retries on unexpected failures', async () => {
-    fetchOrderMock
-      .mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
-      .mockResolvedValueOnce(pendingOrder)
+  it('shows a floating notification and redirects to the orders list on load failure', async () => {
+    fetchOrderMock.mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
 
     renderApp(<App />, authenticated)
 
     expect(await screen.findByText(/Unable to reach the server/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { name: 'Order #101' })).toBeInTheDocument()
-    expect(fetchOrderMock).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(window.location.pathname).toBe('/orders'))
+    expect(await screen.findByRole('heading', { name: 'No orders yet' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(fetchOrderMock).toHaveBeenCalledTimes(1)
   })
 
   it('redirects guests to the login page', async () => {

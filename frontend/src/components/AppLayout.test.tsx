@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import * as authApi from '../api/auth'
@@ -26,7 +26,14 @@ const admin = {
   role: 'ADMIN' as const,
 }
 
-describe('AppLayout authentication navigation', () => {
+const customer = {
+  id: 1,
+  name: 'Jane Doe',
+  email: 'jane@example.com',
+  role: 'CUSTOMER' as const,
+}
+
+describe('AppLayout navigation and account controls', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.history.pushState({}, '', '/')
@@ -34,20 +41,27 @@ describe('AppLayout authentication navigation', () => {
     vi.mocked(catalogApi.fetchProducts).mockResolvedValue(makePage([headphones]))
   })
 
-  it('shows login and register options to guests', async () => {
+  it('shows the view title and guest options without the old brand', async () => {
     renderApp(<App />, { auth: { user: null, status: 'guest' } })
     await screen.findByText('Wireless Headphones')
 
+    expect(screen.getByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'E-Commerce' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
-    expect(await screen.findByRole('link', { name: 'Login' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
-    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(screen.getByText('Menu')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close navigation menu' })).toBeInTheDocument()
+    const sidebar = within(await screen.findByRole('navigation', { name: 'Sidebar navigation' }))
+    expect(sidebar.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
+    expect(sidebar.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
+    expect(sidebar.getByRole('link', { name: 'Login' })).toBeInTheDocument()
+    expect(sidebar.getByRole('link', { name: 'Register' })).toBeInTheDocument()
+    expect(sidebar.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+    expect(sidebar.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument()
   })
 
   it('hides the catalog search, cart and sign in link on auth pages', () => {
@@ -83,65 +97,98 @@ describe('AppLayout authentication navigation', () => {
     expect(cartLink).toHaveTextContent('2')
 
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
-    expect(await screen.findByRole('link', { name: 'My Cart (2)' })).toBeInTheDocument()
+    const sidebar = within(await screen.findByRole('navigation', { name: 'Sidebar navigation' }))
+    expect(sidebar.getByRole('link', { name: 'My Cart (2)' })).toBeInTheDocument()
   })
 
-  it('shows the user and logs out from the header', async () => {
+  it('shows the account menu with profile details and logs out from it', async () => {
     vi.mocked(authApi.logoutUser).mockResolvedValue(undefined)
     renderApp(<App />, { auth: { user: admin, status: 'authenticated' } })
     await screen.findByText('Wireless Headphones')
 
-    expect(screen.getByText('Administrator')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
-    expect(await screen.findByRole('link', { name: 'Products' })).toHaveAttribute(
-      'href',
-      '/admin/products',
-    )
-    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute(
-      'href',
-      '/admin/orders',
-    )
-    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute(
-      'href',
-      '/admin/users',
-    )
-    expect(screen.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
-    expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    expect(screen.queryByText('Administrator')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getByText('Administrator')).toBeInTheDocument()
+    expect(menu.getByText('admin@ecommerce.local')).toBeInTheDocument()
+    expect(menu.getByText('Admin')).toBeInTheDocument()
+    expect(menu.queryByRole('menuitem', { name: 'My orders' })).not.toBeInTheDocument()
+    expect(menu.getByRole('menuitem', { name: 'Orders' })).toHaveAttribute('href', '/admin/orders')
+
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Logout' }))
 
     await waitFor(() => expect(authApi.logoutUser).toHaveBeenCalledTimes(1))
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.queryByText('Administrator')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
   })
 
-  it('hides the admin drawer links from customers', async () => {
-    const customer = {
-      id: 1,
-      name: 'Jane Doe',
-      email: 'jane@example.com',
-      role: 'CUSTOMER' as const,
-    }
+  it('shows the customer account menu with My orders and Logout', async () => {
+    vi.mocked(authApi.logoutUser).mockResolvedValue(undefined)
     renderApp(<App />, { auth: { user: customer, status: 'authenticated' } })
     await screen.findByText('Wireless Headphones')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
-    expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute(
-      'href',
-      '/orders',
-    )
-    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
-    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getByText('Jane Doe')).toBeInTheDocument()
+    expect(menu.getByText('jane@example.com')).toBeInTheDocument()
+    expect(menu.getByText('Customer')).toBeInTheDocument()
+    expect(menu.getByRole('menuitem', { name: 'My orders' })).toHaveAttribute('href', '/orders')
+    expect(menu.getByRole('menuitem', { name: 'Logout' })).toBeInTheDocument()
   })
 
-  it('hides the catalog search input on admin pages', async () => {
+  it('shows the admin sidebar links, active route and bottom logout button', async () => {
+    vi.mocked(authApi.logoutUser).mockResolvedValue(undefined)
     window.history.pushState({}, '', '/admin/products')
     renderApp(<App />, { auth: { user: admin, status: 'authenticated' } })
 
     expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Search')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(await screen.findByText('Hello, Administrator')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close navigation menu' })).toBeInTheDocument()
+    const sidebar = within(await screen.findByRole('navigation', { name: 'Sidebar navigation' }))
+    const productsLink = sidebar.getByRole('link', { name: 'Products' })
+    expect(productsLink).toHaveAttribute('href', '/admin/products')
+    expect(productsLink).toHaveClass('Mui-selected')
+    expect(sidebar.getByRole('link', { name: 'Orders' })).toHaveAttribute('href', '/admin/orders')
+    expect(sidebar.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/admin/users')
+    expect(sidebar.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
+    expect(sidebar.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
+    expect(sidebar.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+
+    await waitFor(() => expect(authApi.logoutUser).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
+  })
+
+  it('shows the customer sidebar links, active route and logs out from the sidebar', async () => {
+    vi.mocked(authApi.logoutUser).mockResolvedValue(undefined)
+    renderApp(<App />, { auth: { user: customer, status: 'authenticated' } })
+    await screen.findByText('Wireless Headphones')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    expect(await screen.findByText('Hello, Jane Doe')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close navigation menu' })).toBeInTheDocument()
+    const sidebar = within(await screen.findByRole('navigation', { name: 'Sidebar navigation' }))
+    expect(sidebar.getByRole('link', { name: 'Catalog' })).toHaveClass('Mui-selected')
+    expect(sidebar.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders')
+    expect(sidebar.getByRole('link', { name: 'My Cart' })).toHaveAttribute('href', '/cart')
+    expect(sidebar.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+    expect(sidebar.queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument()
+    expect(sidebar.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    await waitFor(() => expect(authApi.logoutUser).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
   })
 })

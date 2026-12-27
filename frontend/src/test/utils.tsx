@@ -6,6 +6,10 @@ import { Provider } from 'react-redux'
 import authReducer, { initialAuthState, type AuthState } from '../features/auth/authSlice'
 import cartReducer, { initialCartState, type CartState } from '../features/cart/cartSlice'
 import catalogReducer, { initialCatalogState, type CatalogState } from '../features/catalog/catalogSlice'
+import notificationsReducer, {
+  initialNotificationsState,
+  type NotificationState,
+} from '../features/notifications/notificationsSlice'
 import ordersReducer, { initialOrdersState, type OrdersState } from '../features/orders/ordersSlice'
 import { theme } from '../theme'
 
@@ -14,6 +18,7 @@ interface TestPreloadedState {
   auth?: AuthState
   cart?: CartState
   orders?: OrdersState
+  notifications?: NotificationState
 }
 
 export function createTestStore(preloadedState?: TestPreloadedState) {
@@ -23,12 +28,14 @@ export function createTestStore(preloadedState?: TestPreloadedState) {
       auth: authReducer,
       cart: cartReducer,
       orders: ordersReducer,
+      notifications: notificationsReducer,
     },
     preloadedState: {
       catalog: preloadedState?.catalog ?? initialCatalogState,
       auth: preloadedState?.auth ?? initialAuthState,
       cart: preloadedState?.cart ?? initialCartState,
       orders: preloadedState?.orders ?? initialOrdersState,
+      notifications: preloadedState?.notifications ?? initialNotificationsState,
     },
   })
 }

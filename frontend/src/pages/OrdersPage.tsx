@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
-import { Link as RouterLink, useSearchParams } from 'react-router-dom'
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -14,6 +13,7 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 import { ORDER_STATUS_META } from '../features/orders/orderStatus'
+import { showNotification } from '../features/notifications/notificationsSlice'
 import { loadOrders } from '../features/orders/ordersSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { formatDateTime, formatPrice } from '../utils/format'
@@ -48,15 +48,31 @@ function OrdersSkeleton() {
 
 export default function OrdersPage() {
   const dispatch = useAppDispatch()
-  const { items, totalElements, totalPages, status, error } = useAppSelector(
-    (state) => state.orders,
-  )
+  const navigate = useNavigate()
+  const { items, totalElements, totalPages, status } = useAppSelector((state) => state.orders)
   const [searchParams, setSearchParams] = useSearchParams()
   const page = parsePage(searchParams.get('page'))
 
   useEffect(() => {
+    let active = true
     dispatch(loadOrders({ page, size: ORDERS_PAGE_SIZE }))
-  }, [dispatch, page])
+      .unwrap()
+      .catch((message: unknown) => {
+        if (!active) {
+          return
+        }
+        dispatch(
+          showNotification({
+            severity: 'error',
+            message: typeof message === 'string' ? message : 'Unable to load orders.',
+          }),
+        )
+        navigate('/', { replace: true })
+      })
+    return () => {
+      active = false
+    }
+  }, [dispatch, navigate, page])
 
   const handlePageChange = (_event: unknown, nextPage: number) => {
     setSearchParams(
@@ -77,29 +93,6 @@ export default function OrdersPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-          My orders
-        </Typography>
-      </Box>
-
-      {status === 'failed' && (
-        <Alert
-          severity="error"
-          action={
-            <Button
-              color="inherit"
-              size="small"
-              onClick={() => dispatch(loadOrders({ page, size: ORDERS_PAGE_SIZE }))}
-            >
-              Retry
-            </Button>
-          }
-        >
-          {error ?? 'Unable to load orders.'}
-        </Alert>
-      )}
-
       {isLoading && <OrdersSkeleton />}
 
       {status === 'succeeded' && items.length === 0 && (

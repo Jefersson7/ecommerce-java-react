@@ -28,7 +28,7 @@ export default function RequireAdmin() {
   if (user.role !== 'ADMIN') {
     return (
       <Stack spacing={2} sx={{ py: 4, alignItems: 'flex-start' }}>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h4" component="h2" sx={{ fontWeight: 700 }}>
           Not authorized
         </Typography>
         <Typography color="text.secondary">

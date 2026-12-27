@@ -136,18 +136,18 @@ describe('AdminProductsPage', () => {
     )
   })
 
-  it('shows an error and retries loading', async () => {
-    fetchProductsMock
-      .mockRejectedValueOnce({
-        isAxiosError: true,
-        response: { status: 500, data: { detail: 'Database is unavailable' } },
-      })
-      .mockResolvedValueOnce(makePage([headphones]))
+  it('shows a notification and redirects to the catalog when loading fails', async () => {
+    fetchProductsMock.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 500, data: { detail: 'Database is unavailable' } },
+    })
     renderApp(<App />, adminState)
 
     expect(await screen.findByText('Database is unavailable')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { name: 'Catalog' })).toBeInTheDocument()
     expect(await screen.findByText('Wireless Headphones')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
     expect(fetchProductsMock).toHaveBeenCalledTimes(2)
   })
 

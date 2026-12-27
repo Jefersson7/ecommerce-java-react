@@ -3,6 +3,7 @@ import authReducer from '../features/auth/authSlice'
 import cartReducer from '../features/cart/cartSlice'
 import { loadCartItems, saveCartItems } from '../features/cart/cartStorage'
 import catalogReducer from '../features/catalog/catalogSlice'
+import notificationsReducer from '../features/notifications/notificationsSlice'
 import ordersReducer from '../features/orders/ordersSlice'
 
 export const store = configureStore({
@@ -11,6 +12,7 @@ export const store = configureStore({
     auth: authReducer,
     cart: cartReducer,
     orders: ordersReducer,
+    notifications: notificationsReducer,
   },
   preloadedState: {
     cart: { items: loadCartItems() },
