@@ -2,8 +2,6 @@
 
 Full-stack e-commerce application with a REST API built on Spring Boot (Java 21) and PostgreSQL, and a React + TypeScript single-page application.
 
-> Current status: all planned milestones (F0–F7) are complete. The product catalog, user accounts, shopping cart, orders, admin backoffice and full-stack Docker packaging are live — browse and filter products, register, log in with an `HttpOnly` session cookie, keep a persistent cart, place orders with server-side stock reservation, confirm or cancel them from your order history, use the `/admin` pages to manage products, orders and users, or start the whole stack with `docker compose up --build -d`.
-
 ## Tech stack
 
 | Layer | Technologies |
