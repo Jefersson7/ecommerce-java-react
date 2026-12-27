@@ -252,7 +252,3 @@ npm run lint
 - **Serving the SPA and API behind nginx.** The production frontend container needs both history-API fallback (`try_files ... /index.html`) for client-side routes like `/admin/products` and a proxy for `/api/`; proxying without rewriting the path keeps the backend context path and `Path=/api` cookie intact, and forwarding the original `Host`/`Origin` headers keeps `APP_ALLOWED_ORIGINS` working through the container. The frontend healthcheck targets `127.0.0.1` explicitly because `localhost` inside the Alpine container resolved to IPv6 while nginx was listening on IPv4.
 - **Role-aware controls without duplicated endpoints.** Extending `GET /api/products`, `GET /api/orders` and `POST /api/orders/{id}/cancel` with role-aware behavior kept the API surface small, but required explicit tests for every access combination (anonymous, customer owning/foreign, admin) so a customer can never widen a query or act on another user's order.
 - **Deactivation invalidating live sessions.** Because JWTs are stateless, deactivating a user only has an immediate effect if authentication re-checks the account; `AppUserDetailsService` already marks inactive users as disabled, and an integration test verifies that a previously issued cookie stops working right after deactivation.
-
-## Roadmap
-
-All planned milestones (F0–F7) are complete.
